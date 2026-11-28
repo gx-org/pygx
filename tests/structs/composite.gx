@@ -40,6 +40,10 @@ func (c Composite) Combine(delta int32) ([2]int32, [3]float32) {
 	return c.Constant + c.Dynamic + c.Items[0] + c.Items[1] + delta, c.Nested.B + float32(delta)
 }
 
+func (Composite) UnnamedReceiver(x int32) int32 {
+	return x
+}
+
 func ReadComposite(c Composite) ([2]int32, [3]float32, int32) {
 	return c.Constant + c.Dynamic, c.Nested.B, c.Items[0] + c.Items[1]
 }

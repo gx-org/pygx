@@ -122,6 +122,22 @@ class EagerStructsTest(googletest.TestCase):
       bad_items.value.set_field("Items", bad_items_val)
       self._assert_type_error(self._structs.ReadComposite, bad_items)
 
+  def testUnnamedReceiver(self):
+    composite = self._structs.NewComposite(np.int32(5))
+    np.testing.assert_array_equal(
+        composite.UnnamedReceiver(np.int32(7)), np.int32(7)
+    )
+    with self.assertRaisesRegex(
+        RuntimeError, r"UnnamedReceiver evaluation error:[\s\S]*cannot use"
+    ):
+      composite.UnnamedReceiver(self._structs.NewBox2())
+    bad_composite = self._structs.NewComposite(np.int32(5))
+    bad_composite.value.set_field("Dynamic", self._array_value([20]))
+    with self.assertRaisesRegex(
+        RuntimeError, r"UnnamedReceiver evaluation error:[\s\S]*cannot use"
+    ):
+      bad_composite.UnnamedReceiver(np.int32(7))
+
 
 if __name__ == "__main__":
   googletest.main()
