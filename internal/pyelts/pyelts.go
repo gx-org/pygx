@@ -288,9 +288,13 @@ func (el *Element) Value() compute.Value {
 	return el
 }
 
-// Cast an element into a given data type.
+// Cast an element into a given target type.
 func (el *Element) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
-	return fromBackend(env.Engine().Graph().ConvertDType(el, target.Kind().DType()))
+	targetArray := ir.ToArrayType(target)
+	if targetArray == nil {
+		return nil, fmt.Errorf("cannot cast to %s: not an array type", target.ReferString(env.File()))
+	}
+	return fromBackend(env.Engine().Graph().ConvertDType(el, targetArray.DataType().Kind().DType()))
 }
 
 // Reshape an element.
