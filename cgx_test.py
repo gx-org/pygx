@@ -452,6 +452,7 @@ class CgxTest(googletest.TestCase):
   def testPyObjectWrapUnwrap(self):
     obj = {"hello": [1, 2, 3]}
     val = cgx.Value.from_object(obj)
+    self.assertTrue(val.is_pyobject())
     self.assertEqual(val.kind(), cgx.Kind.CGX_UNKNOWN)
     before_refs = sys.getrefcount(obj)
     self.assertIs(val.unwrap_pyobject(), obj)
@@ -480,21 +481,32 @@ class CgxTest(googletest.TestCase):
     runtime = pygxtesting.new_graph_runtime()
     device = runtime.get_device(0)
     val = cgx.Value.from_int64(device, 42)
+    self.assertFalse(val.is_pyobject())
     with self.assertRaisesRegex(ValueError, "does not wrap a Python object"):
       val.unwrap_pyobject()
 
-  def testPyObjectUnwrap_InvalidHandle(self):
+    package = device.build_package(self.BASIC_PACKAGE)
+    struct_value = package.find_function("New").run([]).return_values()[0]
+    self.assertFalse(struct_value.is_pyobject())
     with self.assertRaisesRegex(ValueError, "does not wrap a Python object"):
-      cgx.Value(0, owned=False).unwrap_pyobject()
+      struct_value.unwrap_pyobject()
+
+  def testPyObjectUnwrap_InvalidHandle(self):
+    zero = cgx.Value(0, owned=False)
+    self.assertFalse(zero.is_pyobject())
+    with self.assertRaisesRegex(ValueError, "does not wrap a Python object"):
+      zero.unwrap_pyobject()
     val = cgx.Value.from_object({"hello": [1, 2, 3]})
     stale = cgx.Value(val.handle, owned=False)
     del val
     gc.collect()
+    self.assertFalse(stale.is_pyobject())
     with self.assertRaisesRegex(ValueError, "does not wrap a Python object"):
       stale.unwrap_pyobject()
 
   def testPyObjectUnwrap_NilPyObject(self):
     val = cgx.Value(_c_lib.pygx_wrap_py_object(None))
+    self.assertTrue(val.is_pyobject())
     with self.assertRaisesRegex(ValueError, "wrapped Python object is nil"):
       val.unwrap_pyobject()
 

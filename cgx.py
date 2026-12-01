@@ -461,6 +461,9 @@ _c_lib.cgx_run_gc.restype = None
 _c_lib.cgx_new_embed_builder.argtypes = []
 _c_lib.cgx_new_embed_builder.restype = _CgxHandle
 
+_c_lib.pygx_is_py_object.argtypes = [_CgxHandle]
+_c_lib.pygx_is_py_object.restype = ctypes.c_bool
+
 _py_lib.pygx_wrap_py_object.argtypes = [ctypes.py_object]
 _py_lib.pygx_wrap_py_object.restype = _CgxHandle
 
@@ -938,6 +941,10 @@ class Value(Handle):
         )
     )
 
+  def is_pyobject(self) -> bool:
+    """Returns whether this GX value wraps a Python object."""
+    return _c_lib.pygx_is_py_object(self._handle)
+
   def unwrap_pyobject(self) -> Any:
     """Returns the Python object wrapped by this GX value.
 
@@ -1152,6 +1159,9 @@ def python_value_from_gx_value(
     device: Device | None, package: Package | None, val: Value
 ) -> _Numerical | Interface | str | Value:
   """Convert a GX value to a python value."""
+  if val.is_pyobject():
+    return val.unwrap_pyobject()
+
   if package is not None and device is not None:
     valtype = val.get_type(package)
     if valtype.name():
@@ -1178,8 +1188,6 @@ def python_value_from_gx_value(
       return Uint64(val)
     case Kind.CGX_STRING:
       return str(val)
-    case Kind.CGX_UNKNOWN:
-      return val.unwrap_pyobject()
   return val
 
 

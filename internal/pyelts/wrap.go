@@ -14,6 +14,7 @@
 
 package pyelts
 
+// #include <stdbool.h>
 // #include "Python.h"
 // #include "third_party/gxlang/gx/golang/binder/cgx/cgx.h"
 //
@@ -49,6 +50,14 @@ import (
 func pygx_wrap_py_object(cobj *C.PyObject) C.cgx_handle {
 	el := New(gopy.Wrap(unsafe.Pointer(cobj)))
 	return C.cgx_handle(handle.Wrap(el))
+}
+
+// pygx_is_py_object reports whether h refers to a non-nil *Element.
+//
+//export pygx_is_py_object
+func pygx_is_py_object(h C.cgx_handle) C.bool {
+	el, ok := handle.TryUnwrap[*Element](handle.Handle(h))
+	return C.bool(ok && el != nil)
 }
 
 // pygx_unwrap_py_object returns a new reference to the original Python object
