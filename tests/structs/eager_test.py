@@ -33,8 +33,21 @@ class EagerStructsTest(googletest.TestCase):
       fn(*args)
 
   def testCompositeConstantsAndInputs(self):
+    pkg = self._structs.build()
     composite = self._structs.NewComposite(np.int32(5))
     self.assertIsInstance(composite, dyngx.Instance)
+    self.assertFalse(composite.value.is_pyobject())
+    for field_val, want_type in (
+        (composite.value.get_field("Constant"), "[2]int32"),
+        (composite.value.get_field("Dynamic"), "[2]int32"),
+        (composite.Nested.value.get_field("B"), "[3]float32"),
+    ):
+      self.assertEqual(field_val.kind(), cgx.Kind.CGX_ARRAY)
+      self.assertEqual(str(field_val.get_type(pkg)), want_type)
+      self.assertTrue(field_val.is_pyobject())
+    self.assertIsInstance(composite.Constant, tf.Tensor)
+    self.assertIsInstance(composite.Dynamic, tf.Tensor)
+    self.assertIsInstance(composite.Nested.B, tf.Tensor)
     np.testing.assert_array_equal(
         composite.Constant, np.array([1, 2], np.int32)
     )
@@ -64,7 +77,11 @@ class EagerStructsTest(googletest.TestCase):
     np.testing.assert_array_equal(total_updated, np.array([21, 32], np.int32))
 
     vec = self._structs.NewVec(np.int32(5))
-    self.assertIsInstance(self._structs.PassVec(vec), dyngx.Instance)
+    self.assertIsInstance(vec, dyngx.Instance)
+    self.assertFalse(vec.value.is_pyobject())
+    passed_vec = self._structs.PassVec(vec)
+    self.assertIsInstance(passed_vec, dyngx.Instance)
+    self.assertFalse(passed_vec.value.is_pyobject())
     np.testing.assert_array_equal(
         self._structs.ReadItems(composite.value.get_field("Items")),
         np.int32(15),
@@ -123,7 +140,17 @@ class EagerStructsTest(googletest.TestCase):
       self._assert_type_error(self._structs.ReadComposite, bad_items)
 
   def testUnnamedReceiver(self):
+    pkg = self._structs.build()
     composite = self._structs.NewComposite(np.int32(5))
+    unnamed_fn = composite.value.get_type(pkg).find_method("UnnamedReceiver")
+    unnamed_val = unnamed_fn.run_method(
+        composite.value, [cgx.Value.from_int32(self._dev, 7)]
+    ).return_values()[0]
+    self.assertEqual(unnamed_val.kind(), cgx.Kind.CGX_INT32)
+    self.assertEqual(str(unnamed_val.get_type(pkg)), "int32")
+    self.assertTrue(unnamed_val.is_pyobject())
+    self.assertIsInstance(unnamed_val.unwrap_pyobject(), tf.Tensor)
+    np.testing.assert_array_equal(unnamed_val.unwrap_pyobject(), np.int32(7))
     np.testing.assert_array_equal(
         composite.UnnamedReceiver(np.int32(7)), np.int32(7)
     )

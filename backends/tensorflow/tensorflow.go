@@ -59,7 +59,7 @@ func (b *Backend) Name() string {
 func (b *Backend) ToElement(val compute.Value, tp ir.Type) (eagereval.NumericalNode, error) {
 	switch valT := val.(type) {
 	case *pyelts.Element:
-		return valT, nil
+		return valT.WithType(tp), nil
 	case *hostio.DeviceArray:
 		return b.ToElement(valT.Buffer(), tp)
 	case *Buffer:

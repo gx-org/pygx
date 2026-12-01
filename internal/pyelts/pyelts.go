@@ -18,6 +18,7 @@ package pyelts
 import (
 	"fmt"
 	"go/token"
+	"runtime"
 
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/dtypes"
@@ -36,6 +37,7 @@ import (
 // Element is a GX interpreter holding a python object.
 type Element struct {
 	Obj *gopy.Object
+	typ ir.Type
 }
 
 var _ hostio.Value = (*Element)(nil)
@@ -55,12 +57,32 @@ func New(obj *gopy.Object) *Element {
 	return &Element{Obj: obj}
 }
 
+// NewWithType returns a new interpreter element from a Python object with type typ.
+func NewWithType(obj *gopy.Object, typ ir.Type) *Element {
+	return &Element{Obj: obj, typ: typ}
+}
+
 // NewE returns a new interpreter element from a Python object (and an error).
 func NewE(obj *gopy.Object, err error) (*Element, error) {
 	if err != nil {
 		return nil, err
 	}
 	return &Element{Obj: obj}, nil
+}
+
+// WithType returns an element wrapping the same Python object with type typ.
+// If el is nil, typ is nil or unknown, or typ already matches el's type, el is
+// returned unchanged.
+func (el *Element) WithType(typ ir.Type) *Element {
+	if el == nil || typ == nil || ir.IsUnknown(typ) || typ == el.typ {
+		return el
+	}
+	if el.Obj == nil || el.Obj.Ptr() == nil {
+		return &Element{Obj: el.Obj, typ: typ}
+	}
+	obj := gopy.Wrap(el.Obj.Ptr())
+	runtime.KeepAlive(el.Obj)
+	return &Element{Obj: obj, typ: typ}
 }
 
 // CastFrom casts x to *Element without taking a new reference to the underlying
@@ -83,6 +105,9 @@ func (el *Element) PyObject() *gopy.Object {
 
 // Type of the value.
 func (el *Element) Type() ir.Type {
+	if el.typ != nil {
+		return el.typ
+	}
 	return ir.UnknownType()
 }
 
@@ -183,19 +208,19 @@ func (el *Element) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []
 func (el *Element) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
 	switch expr.Src.Op {
 	case token.ADD:
-		return el, nil
+		return el.WithType(typ), nil
 	case token.SUB:
-		return el.call(env, "__neg__")
+		return el.call(env, "__neg__", typ)
 	case token.NOT:
 		// Python does not support overloading the not operator.
 		// The invert operator is used instead: it is the logical negation for arrays of booleans.
-		return el.call(env, "__invert__")
+		return el.call(env, "__invert__", typ)
 	default:
 		return nil, fmt.Errorf("unary operator %q for %T not implemented", expr.Src.Op, el)
 	}
 }
 
-func (el *Element) call(env *engine.Env, name string, args ...engine.NumericalElement) (engine.NumericalElement, error) {
+func (el *Element) call(env *engine.Env, name string, typ ir.Type, args ...engine.NumericalElement) (engine.NumericalElement, error) {
 	anys, err := toObjects(env, args)
 	if err != nil {
 		return nil, err
@@ -204,7 +229,7 @@ func (el *Element) call(env *engine.Env, name string, args ...engine.NumericalEl
 	if err != nil {
 		return nil, err
 	}
-	return &Element{Obj: obj}, nil
+	return NewWithType(obj, typ), nil
 }
 
 // binaryMethods maps GX binary operators to the Python methods implementing them.
@@ -229,18 +254,18 @@ var binaryMethods = map[token.Token]string{
 // BinaryOp applies a binary operator to x and y.
 func (el *Element) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	if method, ok := binaryMethods[expr.Src.Op]; ok {
-		return el.call(env, method, y)
+		return el.call(env, method, typ, y)
 	}
 	// The other operators are computed by the backend:
 	// the Python remainder is floored (instead of truncated in GX)
 	// and TensorFlow tensors do not support shift operators.
 	switch expr.Src.Op {
 	case token.REM:
-		return el.backendBinaryOp(env, compute.Function.Rem, y)
+		return el.backendBinaryOp(env, compute.Function.Rem, y, typ)
 	case token.SHL:
-		return el.backendBinaryOp(env, compute.Function.ShiftLeft, y)
+		return el.backendBinaryOp(env, compute.Function.ShiftLeft, y, typ)
 	case token.SHR:
-		return el.shiftRight(env, y)
+		return el.shiftRight(env, y, typ)
 	}
 	return nil, fmt.Errorf("binary operator %s for %T not implemented", expr.Src.Op, el)
 }
@@ -249,33 +274,41 @@ func (el *Element) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.Numer
 type backendBinary func(fn compute.Function, x, y compute.Value) (compute.Value, error)
 
 // backendBinaryOp computes a binary operation with the backend function of the engine.
-func (el *Element) backendBinaryOp(env *engine.Env, op backendBinary, y engine.NumericalElement) (engine.NumericalElement, error) {
+func (el *Element) backendBinaryOp(env *engine.Env, op backendBinary, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	yNode, err := cast.To[materialise.Node](y)
 	if err != nil {
 		return nil, err
 	}
-	return fromBackend(op(env.Engine().Graph(), el, yNode.Value()))
+	val, err := op(env.Engine().Graph(), el, yNode.Value())
+	return fromBackend(val, err, typ)
 }
 
 // shiftRight shifts the bits of x to the right.
 // As in Go, the shift is logical for unsigned integers and arithmetic otherwise.
-func (el *Element) shiftRight(env *engine.Env, y engine.NumericalElement) (engine.NumericalElement, error) {
+func (el *Element) shiftRight(env *engine.Env, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	shape, err := el.EvalShape()
 	if err != nil {
 		return nil, err
 	}
 	if shape.DType.IsUnsigned() {
-		return el.backendBinaryOp(env, compute.Function.ShiftRightLogical, y)
+		return el.backendBinaryOp(env, compute.Function.ShiftRightLogical, y, typ)
 	}
-	return el.backendBinaryOp(env, compute.Function.ShiftRightArithmetic, y)
+	return el.backendBinaryOp(env, compute.Function.ShiftRightArithmetic, y, typ)
 }
 
 // fromBackend returns the numerical element of a value computed by the backend.
-func fromBackend(val compute.Value, err error) (engine.NumericalElement, error) {
+func fromBackend(val compute.Value, err error, typ ir.Type) (engine.NumericalElement, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cast.To[engine.NumericalElement](val)
+	el, err := cast.To[engine.NumericalElement](val)
+	if err != nil {
+		return nil, err
+	}
+	if pyEl, ok := el.(*Element); ok {
+		return pyEl.WithType(typ), nil
+	}
+	return el, nil
 }
 
 // Materialise returns the element with all its values from the graph.
@@ -294,7 +327,8 @@ func (el *Element) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.N
 	if targetArray == nil {
 		return nil, fmt.Errorf("cannot cast to %s: not an array type", target.ReferString(env.File()))
 	}
-	return fromBackend(env.Engine().Graph().ConvertDType(el, targetArray.DataType().Kind().DType()))
+	val, err := env.Engine().Graph().ConvertDType(el, targetArray.DataType().Kind().DType())
+	return fromBackend(val, err, target)
 }
 
 // Reshape an element.
@@ -306,7 +340,8 @@ func (el *Element) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.N
 			return nil, err
 		}
 	}
-	return fromBackend(env.Engine().Graph().Reshape(el, dims...))
+	val, err := env.Engine().Graph().Reshape(el, dims...)
+	return fromBackend(val, err, typ)
 }
 
 func toAxisLength(obj *gopy.Object) (int, error) {

@@ -111,5 +111,9 @@ func (b *Buffer) toPythonElement(tp ir.Type) (*pyelts.Element, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pyelts.NewE(tf.Mod().CallS("convert_to_tensor", reshaped, dtype))
+	obj, err := tf.Mod().CallS("convert_to_tensor", reshaped, dtype)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewWithType(obj, tp), nil
 }
