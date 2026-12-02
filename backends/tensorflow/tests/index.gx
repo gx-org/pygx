@@ -1,0 +1,43 @@
+package gxtftests
+
+// IndexConst1D indexes a 1-axis float32 array with constant indices.
+func IndexConst1D(a [4]float32) (float32, float32) {
+	return a[0], a[3]
+}
+
+// IndexConst2D indexes a 2-axis float32 array with constant indices.
+func IndexConst2D(a [3][2]float32) ([2]float32, float32) {
+	return a[1], a[2][1]
+}
+
+// IndexConstGeneric indexes a generic-length array with a constant index.
+func IndexConstGeneric[N int](a [N]float32) float32 {
+	return a[1]
+}
+
+// RangeSumIndex1D sums elements of a 1-axis array via index-only range.
+func RangeSumIndex1D(a [4]int32) int32 {
+	total := int32(0)
+	for i := range a {
+		total += a[i]
+	}
+	return total
+}
+
+// RangeSumValue1D sums elements of a 1-axis array via key-value range.
+func RangeSumValue1D(a [4]int32) int32 {
+	total := int32(0)
+	for _, value := range a {
+		total += value
+	}
+	return total
+}
+
+// RangeSum2D sums rows of a 2-axis float32 array via range.
+func RangeSum2D(a [3][2]float32) [2]float32 {
+	total := [2]float32{0, 0}
+	for _, row := range a {
+		total += row
+	}
+	return total
+}

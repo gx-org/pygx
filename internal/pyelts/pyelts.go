@@ -50,6 +50,8 @@ var _ togo.CompileValue = (*Element)(nil)
 var _ engine.NumericalElement = (*Element)(nil)
 var _ engine.EvalShaper = (*Element)(nil)
 var _ engine.WithAxes = (*Element)(nil)
+var _ engine.Slicer = (*Element)(nil)
+var _ elements.ArraySlicer = (*Element)(nil)
 var _ materialise.ElementMaterialiser = (*Element)(nil)
 var _ materialise.Node = (*Element)(nil)
 var _ elements.Unpacker = (*Element)(nil)
@@ -463,6 +465,51 @@ func (el *Element) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.N
 	}
 	val, err := env.Engine().Graph().Reshape(el, dims...)
 	return fromBackend(val, err, typ)
+}
+
+// SliceAt returns the element of el on the first axis at the given index.
+func (el *Element) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return el.SliceArray(expr, index, typ)
+}
+
+// Slice returns a slice of the array.
+func (el *Element) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
+	return nil, fmt.Errorf("not implemented for %T", el)
+}
+
+// SliceArray returns the element of el on the first axis at the given index.
+func (el *Element) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	if constantIndex, ok := index.(engine.ConstantElement); ok {
+		return el.sliceArrayFromConstant(constantIndex, typ)
+	}
+	// TODO(b/592508077): Support runtime tensor indices with XLA-matching clamping.
+	return nil, fmt.Errorf("cannot use %T as an array index: not supported", index)
+}
+
+func (el *Element) sliceArrayFromConstant(index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {
+	indexValue, err := elements.IntFromElement(index)
+	if err != nil {
+		return nil, err
+	}
+	shape, err := el.EvalShape()
+	if err != nil {
+		return nil, err
+	}
+	if len(shape.Dimensions) == 0 {
+		return nil, fmt.Errorf("cannot index scalar element")
+	}
+	axisLength := shape.Dimensions[0]
+	if indexValue < 0 {
+		return nil, fmt.Errorf("index %d out of range: negative index", indexValue)
+	}
+	if axisLength >= 0 && indexValue >= axisLength {
+		return nil, fmt.Errorf("index %d out of range [0:%d]", indexValue, axisLength)
+	}
+	obj, err := el.Obj.CallS("__getitem__", indexValue)
+	if err != nil {
+		return nil, err
+	}
+	return NewWithType(obj, typ), nil
 }
 
 func toAxisLength(obj *gopy.Object) (int, error) {
