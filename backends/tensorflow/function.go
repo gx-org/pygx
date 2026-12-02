@@ -451,6 +451,175 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	return pyelts.NewE(tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices))
 }
 
+func stackStartIndices(bld *Builder, startIndices []compute.Value) (*gopy.Object, dtypes.DType, error) {
+	elements := make([]*pyelts.Element, len(startIndices))
+	indexShapes := make([]shapes.Shape, len(startIndices))
+	targetDType := dtypes.Int32
+	for i, index := range startIndices {
+		var err error
+		elements[i], err = pyelts.CastFrom(index)
+		if err != nil {
+			return nil, dtypes.InvalidDType, err
+		}
+		indexShapes[i], err = bld.OpShape(index)
+		if err != nil {
+			return nil, dtypes.InvalidDType, err
+		}
+		if !indexShapes[i].IsScalar() {
+			return nil, dtypes.InvalidDType, errors.Errorf("DynamicUpdateSlice: startIndices[%d] has shape %s, want scalar", i, indexShapes[i])
+		}
+		if indexShapes[i].DType != dtypes.Int32 {
+			targetDType = dtypes.Int64
+		}
+	}
+
+	converted := make([]*gopy.Object, len(startIndices))
+	for i := range startIndices {
+		var err error
+		converted[i], err = toSignedIndex(elements[i].Obj, indexShapes[i].DType, targetDType)
+		if err != nil {
+			return nil, dtypes.InvalidDType, err
+		}
+	}
+	stacked, err := tf.Mod().CallS("stack", converted)
+	if err != nil {
+		return nil, dtypes.InvalidDType, err
+	}
+	return stacked, targetDType, nil
+}
+
+// DynamicUpdateSlice updates operand with update at the clamped startIndices position.
+func (f *Function) DynamicUpdateSlice(operand, update compute.Value, startIndices []compute.Value) (compute.Value, error) {
+	operandElement, err := pyelts.CastFrom(operand)
+	if err != nil {
+		return nil, err
+	}
+	updateElement, err := pyelts.CastFrom(update)
+	if err != nil {
+		return nil, err
+	}
+	operandShape, err := f.bld.OpShape(operand)
+	if err != nil {
+		return nil, err
+	}
+	updateShape, err := f.bld.OpShape(update)
+	if err != nil {
+		return nil, err
+	}
+	if operandShape.DType != updateShape.DType {
+		return nil, errors.Errorf("DynamicUpdateSlice: operand dtype %s does not match update dtype %s", operandShape.DType, updateShape.DType)
+	}
+	rank := operandShape.Rank()
+	if rank == 0 {
+		return nil, errors.Errorf("DynamicUpdateSlice: operand must have rank >= 1")
+	}
+	if updateShape.Rank() != rank {
+		return nil, errors.Errorf("DynamicUpdateSlice: operand rank %d does not match update rank %d", rank, updateShape.Rank())
+	}
+	if len(startIndices) != rank {
+		return nil, errors.Errorf("DynamicUpdateSlice: got %d startIndices for rank-%d operand", len(startIndices), rank)
+	}
+	for i := range rank {
+		operandDim := operandShape.Dimensions[i]
+		updateDim := updateShape.Dimensions[i]
+		if operandDim >= 0 && updateDim >= 0 && updateDim > operandDim {
+			return nil, errors.Errorf("DynamicUpdateSlice: update dimension %d (%d) exceeds operand dimension (%d)", i, updateDim, operandDim)
+		}
+	}
+
+	startsObj, targetDType, err := stackStartIndices(f.bld, startIndices)
+	if err != nil {
+		return nil, err
+	}
+	tfTargetType, err := tfDType(targetDType)
+	if err != nil {
+		return nil, err
+	}
+	operandDims, err := tf.Mod().CallS("shape", operandElement.Obj, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	updateDims, err := tf.Mod().CallS("shape", updateElement.Obj, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	clampedStarts, err := clampIndicesToWindow(startsObj, operandDims, updateDims, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	unstackedStarts, err := tf.Mod().CallS("unstack", clampedStarts, rank)
+	if err != nil {
+		return nil, err
+	}
+	startList, err := unstackedStarts.GoSlice()
+	if err != nil {
+		return nil, err
+	}
+
+	// Trailing axes where update matches a non-empty static operand dimension
+	// always clamp to start index 0 and overwrite the full axis, so
+	// tensor_scatter_nd_update can scatter whole trailing slices directly.
+	// Zero-sized and dynamic axes remain in scatterRank so empty outputs always
+	// pair with empty scatter indices and updates.
+	scatterRank := rank
+	for scatterRank > 1 {
+		operandDim := operandShape.Dimensions[scatterRank-1]
+		updateDim := updateShape.Dimensions[scatterRank-1]
+		if operandDim > 0 && updateDim == operandDim {
+			scatterRank--
+		} else {
+			break
+		}
+	}
+
+	unstackedUpdateDims, err := tf.Mod().CallS("unstack", updateDims, rank)
+	if err != nil {
+		return nil, err
+	}
+	updateDimList, err := unstackedUpdateDims.GoSlice()
+	if err != nil {
+		return nil, err
+	}
+	var broadcastShape *gopy.Object
+	if scatterRank > 1 {
+		broadcastShape, err = tf.Mod().CallS("slice", updateDims, []int{0}, []int{scatterRank})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	coords := make([]*gopy.Object, scatterRank)
+	for i := range scatterRank {
+		axisRange, err := tf.Mod().CallS("range", 0, updateDimList[i], 1, tfTargetType)
+		if err != nil {
+			return nil, err
+		}
+		coord, err := tfmath.Mod().CallS("add", axisRange, startList[i])
+		if err != nil {
+			return nil, err
+		}
+		if scatterRank > 1 {
+			reshapeDims := slices.Repeat([]int{1}, scatterRank)
+			reshapeDims[i] = -1
+			coord, err = tf.Mod().CallS("reshape", coord, reshapeDims)
+			if err != nil {
+				return nil, err
+			}
+			coord, err = tf.Mod().CallS("broadcast_to", coord, broadcastShape)
+			if err != nil {
+				return nil, err
+			}
+		}
+		coords[i] = coord
+	}
+
+	indices, err := tf.Mod().CallS("stack", coords, scatterRank)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallS("tensor_scatter_nd_update", operandElement.Obj, indices, updateElement.Obj))
+}
+
 // Iota creates a constant of the given shape with increasing numbers (starting from 0)
 // on the given axis.
 func (f *Function) Iota(shape shapes.Shape, iotaAxis int) (compute.Value, error) {
