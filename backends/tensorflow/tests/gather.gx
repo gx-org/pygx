@@ -16,3 +16,13 @@ func GatherSlices(params [6][2]float32, indices [3][1]int) [3][2]float32 {
 func GatherHigherRank(params [10][20][5][1][17]float32, indices [2000][5]int) [2000]float32 {
 	return shape.Gather(params, indices)
 }
+
+// Gather1DIndex gathers a single slice using a 1-axis index array.
+func Gather1DIndex(params [3][2]float32, indices [1]int) [1][2]float32 {
+	return shape.Gather(params, indices)
+}
+
+// Gather2DMultiAxis gathers elements from a 2-axis array using 2D index vectors.
+func Gather2DMultiAxis(params [3][2]float32, indices [4][2]int) [4]float32 {
+	return shape.Gather(params, indices)
+}

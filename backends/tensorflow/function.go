@@ -15,6 +15,7 @@
 package tensorflow
 
 import (
+	"math"
 	"slices"
 
 	"github.com/pkg/errors"
@@ -301,6 +302,56 @@ func (f *Function) GreaterOrEqualTotalOrder(lhs compute.Value, rhs compute.Value
 	return binaryMathOp("greater_equal", lhs, rhs)
 }
 
+func toSignedIndex(obj *gopy.Object, dtype, targetDType dtypes.DType) (*gopy.Object, error) {
+	if !dtype.IsInt() {
+		return nil, errors.Errorf("index must have an integer dtype, got %s", dtype)
+	}
+	if dtype == targetDType {
+		return obj, nil
+	}
+	if dtype == dtypes.Uint64 {
+		// Cap at math.MaxInt64 before casting so values >= 2^63 clamp to the
+		// upper bound instead of wrapping negative.
+		tfUint64, err := tfDType(dtypes.Uint64)
+		if err != nil {
+			return nil, err
+		}
+		maxInt64, err := tf.Mod().CallS("constant", uint64(math.MaxInt64), tfUint64)
+		if err != nil {
+			return nil, err
+		}
+		obj, err = tfmath.Mod().CallS("minimum", obj, maxInt64)
+		if err != nil {
+			return nil, err
+		}
+	}
+	tfTarget, err := tfDType(targetDType)
+	if err != nil {
+		return nil, err
+	}
+	return tf.Mod().CallS("cast", obj, tfTarget)
+}
+
+func clampIndicesToWindow(indices, axisDims, windowDims, tfTargetType *gopy.Object) (*gopy.Object, error) {
+	zero, err := tf.Mod().CallS("constant", 0, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	upperBound, err := tfmath.Mod().CallS("subtract", axisDims, windowDims)
+	if err != nil {
+		return nil, err
+	}
+	maxIndex, err := tfmath.Mod().CallS("maximum", upperBound, zero)
+	if err != nil {
+		return nil, err
+	}
+	clampedMax, err := tfmath.Mod().CallS("minimum", indices, maxIndex)
+	if err != nil {
+		return nil, err
+	}
+	return tfmath.Mod().CallS("maximum", clampedMax, zero)
+}
+
 // Gather returns the Op that gathers slices from operand at the indices specified by startIndices.
 func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis int, offsetOutputAxes, collapsedSliceAxes, startIndexMap, sliceSizes []int, indicesAreSorted bool) (compute.Value, error) {
 	opEl, err := pyelts.CastFrom(operand)
@@ -341,6 +392,10 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 			return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v for indexVectorAxis %d", offsetOutputAxes, indexVectorAxis)
 		}
 	}
+	indicesShape, err := f.bld.OpShape(startIndices)
+	if err != nil {
+		return nil, err
+	}
 	indicesObj := indicesEl.Obj
 	if indexVectorAxis == 0 && k == 1 {
 		indicesObj, err = tf.Mod().CallS("reshape", indicesObj, []int{1})
@@ -348,7 +403,35 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 			return nil, err
 		}
 	}
-	return pyelts.NewE(tf.Mod().CallS("gather_nd", opEl.Obj, indicesObj))
+	targetDType := dtypes.Int64
+	if indicesShape.DType == dtypes.Int32 {
+		targetDType = dtypes.Int32
+	}
+	tfTargetType, err := tfDType(targetDType)
+	if err != nil {
+		return nil, err
+	}
+	indicesObj, err = toSignedIndex(indicesObj, indicesShape.DType, targetDType)
+	if err != nil {
+		return nil, err
+	}
+	operandDims, err := tf.Mod().CallS("shape", opEl.Obj, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	indexedDims, err := tf.Mod().CallS("slice", operandDims, []int{0}, []int{k})
+	if err != nil {
+		return nil, err
+	}
+	one, err := tf.Mod().CallS("constant", 1, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	clampedIndices, err := clampIndicesToWindow(indicesObj, indexedDims, one, tfTargetType)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices))
 }
 
 // Iota creates a constant of the given shape with increasing numbers (starting from 0)
