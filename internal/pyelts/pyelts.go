@@ -473,7 +473,7 @@ func (el *Element) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Num
 }
 
 // Slice returns a slice of the array.
-func (el *Element) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
+func (el *Element) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	return nil, fmt.Errorf("not implemented for %T", el)
 }
 
