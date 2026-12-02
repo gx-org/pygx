@@ -24,3 +24,34 @@ func RandUint32FromSource() [2][5]uint32 {
 	_, a := rnd.Uint32[[]int{2, 5}]()
 	return a
 }
+
+// RandUint32ThenUint64 draws 4 uint32s followed by 2 uint64s.
+func RandUint32ThenUint64(seed [3]uint64) ([4]uint32, [2]uint64) {
+	rnd := rand.New(rand.NewPhilox(seed))
+	rnd, a := rnd.Uint32[[]int{4}]()
+	_, b := rnd.Uint64[[]int{2}]()
+	return a, b
+}
+
+// RandUint64FromSource0 draws two consecutive [2][3]uint64 arrays from seed 0.
+func RandUint64FromSource0() ([2][3]uint64, [2][3]uint64) {
+	rnd := rand.New(rand.NewSource(0))
+	rnd, a := rnd.Uint64[[]int{2, 3}]()
+	_, b := rnd.Uint64[[]int{2, 3}]()
+	return a, b
+}
+
+// RandFloat32FromSource0 draws two consecutive [2][3]float32 arrays from seed 0.
+func RandFloat32FromSource0() ([2][3]float32, [2][3]float32) {
+	rnd := rand.New(rand.NewSource(0))
+	rnd, a := rnd.Float32[[]int{2, 3}]()
+	_, b := rnd.Float32[[]int{2, 3}]()
+	return a, b
+}
+
+// RandUint32ScalarFromSource0 draws a scalar uint32 from seed 0.
+func RandUint32ScalarFromSource0() uint32 {
+	rnd := rand.New(rand.NewSource(0))
+	_, a := rnd.Uint32[[]int{}]()
+	return a
+}

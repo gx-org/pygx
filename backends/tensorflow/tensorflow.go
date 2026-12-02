@@ -42,7 +42,7 @@ var np = gopy.StaticImport("numpy")
 var tf = gopy.StaticImport("tensorflow")
 var tfbitwise = gopy.StaticImport("tensorflow.bitwise")
 var tfmath = gopy.StaticImport("tensorflow.math")
-var tfrandom = gopy.StaticImport("tensorflow.random")
+var tfraw = gopy.StaticImport("tensorflow.raw_ops")
 
 // New returns a new TensorFlow backend.
 func New(bld *builder.Builder) *api.Runtime {

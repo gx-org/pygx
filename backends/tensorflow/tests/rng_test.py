@@ -17,8 +17,8 @@ from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
 from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
 
 
-def _state(key: int, counter: int) -> tf.Tensor:
-  return tf.constant([key, counter, 0], dtype=tf.uint64)
+def _state(key: int, counter: int, counter_hi: int = 0) -> tf.Tensor:
+  return tf.constant([key, counter, counter_hi], dtype=tf.uint64)
 
 
 class TfRngTest(tf.test.TestCase):
@@ -75,6 +75,94 @@ class TfRngTest(tf.test.TestCase):
     self.assertEqual(a.dtype, tf.uint32)
     self.assertAllEqual(a.shape, [2, 5])
     self.assertAllEqual(a, b)
+
+  def _eval_modes(self, gx_func, *args):
+    return (
+        gx_func(*args),
+        tf.function(gx_func)(*args),
+        tf.function(gx_func, jit_compile=True)(*args),
+    )
+
+  def test_go_backend_source0_values(self):
+    want_u64 = (
+        np.array(
+            [
+                [5593899049600577110, 15353157502835371651, 596190196732659588],
+                [
+                    5614058057677614496,
+                    9713047263490594073,
+                    17857316907901081200,
+                ],
+            ],
+            dtype=np.uint64,
+        ),
+        np.array(
+            [
+                [
+                    10826104460941062082,
+                    13199785683230879330,
+                    11346820297660219021,
+                ],
+                [
+                    5989968235824991032,
+                    13384425856091111145,
+                    3558705469962351023,
+                ],
+            ],
+            dtype=np.uint64,
+        ),
+    )
+    for got in self._eval_modes(gxtftests.RandUint64FromSource0):
+      tf.nest.map_structure(self.assertAllEqual, got, want_u64)
+
+    want_f32 = (
+        np.array(
+            [[0.253272, 0.303246, 0.504397], [0.832296, 0.245392, 0.032319]],
+            dtype=np.float32,
+        ),
+        np.array(
+            [[0.198972, 0.526545, 0.597738], [0.968047, 0.904937, 0.586884]],
+            dtype=np.float32,
+        ),
+    )
+    for got in self._eval_modes(gxtftests.RandFloat32FromSource0):
+      for g, w in zip(got, want_f32):
+        self.assertAllClose(g, w, atol=1e-6)
+
+    for got in self._eval_modes(gxtftests.RandUint32ScalarFromSource0):
+      self.assertAllEqual(got, np.uint32(1087794774))
+
+  def test_go_backend_philox_state_and_carry(self):
+    key = 0x0123456789ABCDEF
+    max_u64 = (1 << 64) - 1
+
+    want_u64 = np.array(
+        [0x523E0D85ADCA1466, 0xB299DA3F65401425, 0x823CCB40F7CE299F],
+        dtype=np.uint64,
+    )
+    want_next_u64 = gxtftests.RandUint64(_state(key, 3))[0]
+    for a, b in self._eval_modes(gxtftests.RandUint64, _state(key, 1)):
+      self.assertAllEqual(a, want_u64)
+      self.assertAllEqual(b, want_next_u64)
+
+    want_carry = (
+        np.array(
+            [0xF02791C6, 0xEA2026EE, 0x4FE73934, 0xC174F57D], dtype=np.uint32
+        ),
+        np.array([0x6AE9FC6315706CF1, 0xDE25ADEA7705DA3A], dtype=np.uint64),
+    )
+    for got in self._eval_modes(
+        gxtftests.RandUint32ThenUint64, _state(key, max_u64, 5)
+    ):
+      tf.nest.map_structure(self.assertAllEqual, got, want_carry)
+
+    want_wrap = np.array(
+        [0xC58CB04BB850222E, 0x7A84FFF914A7A020], dtype=np.uint64
+    )
+    for _, got in self._eval_modes(
+        gxtftests.RandUint32ThenUint64, _state(key, max_u64, max_u64)
+    ):
+      self.assertAllEqual(got, want_wrap)
 
 
 if __name__ == "__main__":

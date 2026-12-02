@@ -92,7 +92,7 @@ func (obj *Object) Ptr() unsafe.Pointer {
 	return unsafe.Pointer(obj.obj)
 }
 
-func (obj *Object) call(args ...any) (*Object, error) {
+func (obj *Object) callKwargs(kwargs map[string]any, args ...any) (*Object, error) {
 	pArgs := C.PyTuple_New(C.long(len(args)))
 	if pArgs == nil {
 		return nil, getPythonError()
@@ -106,7 +106,18 @@ func (obj *Object) call(args ...any) (*Object, error) {
 		C.PyTuple_SetItem(pArgs, C.long(i), pArg)
 	}
 
-	pValue := C.PyObject_CallObject(obj.obj, pArgs)
+	var pKwargs *C.PyObject
+	if len(kwargs) > 0 {
+		var err error
+		pKwargs, err = toCPythonMap(kwargs)
+		if err != nil {
+			return nil, fmt.Errorf("cannot convert keyword arguments: %v", err)
+		}
+		defer C.Py_DecRef(pKwargs)
+	}
+
+	pValue := C.PyObject_Call(obj.obj, pArgs, pKwargs)
+	runtime.KeepAlive(obj)
 	if err := getPythonError(); err != nil {
 		C.Py_DecRef(pValue)
 		return nil, err
@@ -118,12 +129,23 @@ func (obj *Object) call(args ...any) (*Object, error) {
 	return newObject(pValue), nil
 }
 
-func (obj *Object) callS(funcName string, args ...any) (*Object, error) {
+func (obj *Object) call(args ...any) (*Object, error) {
+	return obj.callKwargs(nil, args...)
+}
+
+func (obj *Object) callSKwargs(funcName string, kwargs map[string]any, args ...any) (*Object, error) {
 	fc, err := obj.attr(funcName)
 	if err != nil {
 		return nil, err
 	}
-	return fc.call(args...)
+	res, err := fc.callKwargs(kwargs, args...)
+	runtime.KeepAlive(fc)
+	runtime.KeepAlive(obj)
+	return res, err
+}
+
+func (obj *Object) callS(funcName string, args ...any) (*Object, error) {
+	return obj.callSKwargs(funcName, nil, args...)
 }
 
 // CallS calls a function given its name and some arguments.
@@ -131,6 +153,13 @@ func (obj *Object) CallS(funcName string, args ...any) (*Object, error) {
 	gil := EnsureGILState()
 	defer ReleaseGILState(gil)
 	return obj.callS(funcName, args...)
+}
+
+// CallSKwargs calls a function given its name, keyword arguments, and positional arguments.
+func (obj *Object) CallSKwargs(funcName string, kwargs map[string]any, args ...any) (*Object, error) {
+	gil := EnsureGILState()
+	defer ReleaseGILState(gil)
+	return obj.callSKwargs(funcName, kwargs, args...)
 }
 
 // Call calls this reference with a set of arguments and returns Python arguments
@@ -152,6 +181,7 @@ func (obj *Object) attr(name string) (*Object, error) {
 	cName := C.CString(name)
 	defer C.free(unsafe.Pointer(cName))
 	pObj := C.PyObject_GetAttrString(obj.obj, cName)
+	runtime.KeepAlive(obj)
 	if pObj == nil {
 		return nil, getPythonError()
 	}

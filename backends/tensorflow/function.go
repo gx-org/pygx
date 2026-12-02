@@ -522,6 +522,15 @@ func (f *Function) RNGBitGenerator(state compute.Value, shape shapes.Shape, algo
 	if shape.IsDynamic() {
 		return nil, nil, errors.Errorf("RNGBitGenerator does not support dynamic shape %s", shape)
 	}
+	var wordsPerElem uint64
+	switch shape.DType {
+	case dtypes.Uint32:
+		wordsPerElem = 1
+	case dtypes.Uint64:
+		wordsPerElem = 2
+	default:
+		return nil, nil, errors.Errorf("RNGBitGenerator: unsupported dtype %v for TensorFlow backend", shape.DType)
+	}
 	stateEl, err := pyelts.CastFrom(state)
 	if err != nil {
 		return nil, nil, err
@@ -530,31 +539,67 @@ func (f *Function) RNGBitGenerator(state compute.Value, shape shapes.Shape, algo
 	if err != nil {
 		return nil, nil, err
 	}
-	alg, err := tfrandom.Mod().Attr("Algorithm")
+	shapeDType, err := tfDType(dtypes.Int64)
 	if err != nil {
 		return nil, nil, err
 	}
-	philox, err := alg.Attr("PHILOX")
+	shapeObj, err := tf.Mod().CallS("constant", shape.Dimensions, shapeDType)
 	if err != nil {
 		return nil, nil, err
 	}
-	none, err := tf.Mod().Attr("newaxis")
+	keyObj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{0}, []int{1})
 	if err != nil {
 		return nil, nil, err
 	}
-	seed, err := tf.Mod().CallS("slice", stateEl.Obj, []int{0}, []int{2})
+	counterObj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{1}, []int{2})
 	if err != nil {
 		return nil, nil, err
 	}
-	valuesObj, err := tfrandom.Mod().CallS("stateless_uniform", shape.Dimensions, seed, none, none, dtype, none, philox)
+	const tfAlgPhilox = 1
+	valuesObj, err := tfraw.Mod().CallSKwargs("StatelessRandomUniformFullIntV2", map[string]any{
+		"shape":   shapeObj,
+		"key":     keyObj,
+		"counter": counterObj,
+		"dtype":   dtype,
+		"alg":     tfAlgPhilox,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
-	inc, err := f.Constant([]uint64{0, 1, 0}, 3)
+	numWords := uint64(shape.Size()) * wordsPerElem
+	if numWords == 0 {
+		return state, pyelts.New(valuesObj), nil
+	}
+	loObj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{1}, []int{1})
 	if err != nil {
 		return nil, nil, err
 	}
-	newState, err = f.Add(state, inc)
+	hiObj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{2}, []int{1})
+	if err != nil {
+		return nil, nil, err
+	}
+	delta, err := f.Constant([]uint64{(numWords-1)/4 + 1}, 1)
+	if err != nil {
+		return nil, nil, err
+	}
+	lo := pyelts.New(loObj)
+	newLo, err := f.Add(lo, delta)
+	if err != nil {
+		return nil, nil, err
+	}
+	overflow, err := f.LessThan(newLo, lo)
+	if err != nil {
+		return nil, nil, err
+	}
+	carry, err := f.ConvertDType(overflow, dtypes.Uint64)
+	if err != nil {
+		return nil, nil, err
+	}
+	newHi, err := f.Add(pyelts.New(hiObj), carry)
+	if err != nil {
+		return nil, nil, err
+	}
+	newState, err = f.Concatenate(0, pyelts.New(keyObj), newLo, newHi)
 	if err != nil {
 		return nil, nil, err
 	}
