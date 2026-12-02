@@ -891,3 +891,16 @@ func (f *Function) ReduceSum(x compute.Value, axes ...int) (compute.Value, error
 	}
 	return pyelts.NewE(tfmath.Mod().CallS("reduce_sum", xEl.Obj, axes))
 }
+
+// ReduceMax reduces x over the axes selected, taking the maximum of the slices reduced.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceMax(x compute.Value, axes ...int) (compute.Value, error) {
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	if len(axes) == 0 {
+		return pyelts.NewE(tfmath.Mod().CallS("reduce_max", xEl.Obj))
+	}
+	return pyelts.NewE(tfmath.Mod().CallS("reduce_max", xEl.Obj, axes))
+}
