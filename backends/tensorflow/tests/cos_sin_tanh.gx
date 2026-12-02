@@ -1,0 +1,39 @@
+package gxtftests
+
+import "math"
+
+func CosFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Cos(x)
+}
+
+func CosFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Cos(x)
+}
+
+func CosBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Cos(x)
+}
+
+func SinFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Sin(x)
+}
+
+func SinFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Sin(x)
+}
+
+func SinBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Sin(x)
+}
+
+func TanhFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Tanh(x)
+}
+
+func TanhFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Tanh(x)
+}
+
+func TanhBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Tanh(x)
+}

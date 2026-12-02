@@ -200,6 +200,11 @@ func (f *Function) Ceil(x compute.Value) (compute.Value, error) {
 	return unaryOp("ceil", x)
 }
 
+// Cos returns the Op that represents the output of the corresponding operation.
+func (f *Function) Cos(x compute.Value) (compute.Value, error) {
+	return unaryOp("cos", x)
+}
+
 // Floor returns the Op that represents the output of the corresponding operation.
 func (f *Function) Floor(x compute.Value) (compute.Value, error) {
 	return unaryOp("floor", x)
@@ -226,9 +231,19 @@ func (f *Function) Round(x compute.Value) (compute.Value, error) {
 	return unaryOp("round", x)
 }
 
+// Sin returns the Op that represents the output of the corresponding operation.
+func (f *Function) Sin(x compute.Value) (compute.Value, error) {
+	return unaryOp("sin", x)
+}
+
 // Sqrt returns the Op that represents the output of the corresponding operation.
 func (f *Function) Sqrt(x compute.Value) (compute.Value, error) {
 	return unaryOp("sqrt", x)
+}
+
+// Tanh returns the Op that represents the output of the corresponding operation.
+func (f *Function) Tanh(x compute.Value) (compute.Value, error) {
+	return unaryOp("tanh", x)
 }
 
 func binaryMathOp(op string, x, y compute.Value) (compute.Value, error) {
