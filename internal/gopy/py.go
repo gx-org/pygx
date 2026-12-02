@@ -22,6 +22,10 @@ package gopy
 //   return PyUnicode_Check(ob);
 // }
 //
+// static inline int PyBytesCheck(PyObject *ob) {
+//   return PyBytes_Check(ob);
+// }
+//
 // static inline int PyLongCheck(PyObject *ob) {
 //   return PyLong_Check(ob) && !PyBool_Check(ob);
 // }
@@ -215,6 +219,34 @@ func (obj *Object) GoString() (string, error) {
 	gil := EnsureGILState()
 	defer ReleaseGILState(gil)
 	return obj.goString()
+}
+
+func (obj *Object) goBytes() ([]byte, error) {
+	if obj == nil || obj.obj == nil {
+		return nil, newTypeError("cannot cast nil or finalized *Object to bytes")
+	}
+	defer runtime.KeepAlive(obj)
+	if C.PyBytesCheck(obj.obj) == 0 {
+		return nil, newTypeError("cannot cast Python type %q to bytes", obj.typeName())
+	}
+	var buf *C.char
+	var length C.Py_ssize_t
+	if C.PyBytes_AsStringAndSize(obj.obj, &buf, &length) != 0 {
+		return nil, getPythonError()
+	}
+	if length <= 0 {
+		return nil, nil
+	}
+	out := make([]byte, int(length))
+	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(buf)), int(length)))
+	return out, nil
+}
+
+// GoBytes copies a Python bytes object into a Go byte slice.
+func (obj *Object) GoBytes() ([]byte, error) {
+	gil := EnsureGILState()
+	defer ReleaseGILState(gil)
+	return obj.goBytes()
 }
 
 // IsNone returns true if the object is None.

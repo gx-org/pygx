@@ -19,12 +19,15 @@ import (
 	"fmt"
 	"go/token"
 	"runtime"
+	"slices"
 
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes/bfloat16"
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/cgx/handle"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/togo"
@@ -41,6 +44,7 @@ type Element struct {
 }
 
 var _ hostio.Value = (*Element)(nil)
+var _ ir.StringDefiner = (*Element)(nil)
 var _ engine.Func = (*Element)(nil)
 var _ togo.CompileValue = (*Element)(nil)
 var _ engine.NumericalElement = (*Element)(nil)
@@ -51,6 +55,7 @@ var _ materialise.Node = (*Element)(nil)
 var _ elements.Unpacker = (*Element)(nil)
 
 var gxModule = gopy.StaticImport("google3.third_party.gxlang.pygx.cgx")
+var npModule = gopy.StaticImport("numpy")
 
 // New returns a new interpreter element from a Python object.
 func New(obj *gopy.Object) *Element {
@@ -123,9 +128,120 @@ func (el *Element) Finalize() error {
 	return nil
 }
 
-// SourceString returns a string representation of the object.
+// SourceString returns the values of the element as a string without the type,
+// falling back to "PyObject*" if the element cannot be converted to a host array.
 func (el *Element) SourceString(from *ir.File) string {
-	return "PyObject*"
+	arr, err := el.ToHostArray()
+	if err != nil {
+		return "PyObject*"
+	}
+	return arr.SourceString(from)
+}
+
+// DefineString returns the GX literal defining the element,
+// falling back to "PyObject*" if the element cannot be converted to a host array.
+func (el *Element) DefineString(from *ir.File) string {
+	arr, err := el.ToHostArray()
+	if err != nil {
+		return "PyObject*"
+	}
+	return arr.DefineString(from)
+}
+
+func newHostArray(typ ir.Type, flat any, dims []int) (*hostio.HostArray, error) {
+	switch s := flat.(type) {
+	case []bool:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []bfloat16.BFloat16:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []float32:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []float64:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []int32:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []int64:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []uint32:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	case []uint64:
+		return hostio.NewHostArrayFromFlat(typ, s, dims...)
+	default:
+		return nil, fmt.Errorf("cannot create host array from slice of type %T", flat)
+	}
+}
+
+// ToHostArray transfers the Python object held by the element into a GX host array.
+func (el *Element) ToHostArray() (*hostio.HostArray, error) {
+	if el == nil || el.Obj == nil || el.Obj.Ptr() == nil {
+		return nil, fmt.Errorf("cannot convert nil or finalized *Element to host array")
+	}
+	typ := el.Type()
+	var wantShape shapes.Shape
+	if ir.IsUnknown(typ) {
+		var err error
+		wantShape, err = el.EvalShape()
+		if err != nil {
+			return nil, err
+		}
+		if wantShape.IsDynamic() {
+			return nil, fmt.Errorf("cannot convert dynamic shape %s to host array", wantShape)
+		}
+		dataType := ir.TypeFromKind(irkind.Kind(wantShape.DType))
+		if ir.IsInvalidType(dataType) {
+			return nil, fmt.Errorf("cannot convert dtype %s to host array: not supported", wantShape.DType)
+		}
+		typ = ir.NewArrayType(nil, dataType, ir.NewRank(wantShape.Dimensions))
+	}
+	pyVal := el.Obj
+	if numpyFn, err := el.Obj.Attr("numpy"); err == nil {
+		defer numpyFn.Finalize()
+		pyVal, err = numpyFn.Call()
+		if err != nil {
+			return nil, err
+		}
+		if pyVal != nil {
+			defer pyVal.Finalize()
+		}
+	}
+	arr, err := npModule.Mod().CallS("asarray", pyVal)
+	if err != nil {
+		return nil, err
+	}
+	defer arr.Finalize()
+	arrShape, err := (&Element{Obj: arr}).EvalShape()
+	if err != nil {
+		return nil, err
+	}
+	if wantShape.Ok() && (arrShape.DType != wantShape.DType || !slices.Equal(arrShape.Dimensions, wantShape.Dimensions)) {
+		return nil, fmt.Errorf("numpy array shape %s does not match element shape %s", arrShape, wantShape)
+	}
+	if arrayType, err := ir.ToArrayTypeGivenShape(nil, typ, arrShape); err != nil {
+		return nil, err
+	} else if arrayType.Rank().IsAtomic() && !arrShape.IsScalar() {
+		return nil, fmt.Errorf("cannot convert shape %s to scalar type %s", arrShape, typ.ReferString(nil))
+	}
+	tobytesFn, err := arr.Attr("tobytes")
+	if err != nil {
+		return nil, err
+	}
+	defer tobytesFn.Finalize()
+	pyBytes, err := tobytesFn.Call()
+	if err != nil {
+		return nil, err
+	}
+	defer pyBytes.Finalize()
+	rawBytes, err := pyBytes.GoBytes()
+	if err != nil {
+		return nil, err
+	}
+	flat := dtypes.MakeAnySlice(arrShape.DType, arrShape.Size())
+	dst := dtypes.UnsafeByteSliceFromAny(flat)
+	if len(rawBytes) != len(dst) {
+		return nil, fmt.Errorf("byte length mismatch for %s: got %d bytes, want %d", arrShape, len(rawBytes), len(dst))
+	}
+	copy(dst, rawBytes)
+	return newHostArray(typ, flat, arrShape.Dimensions)
 }
 
 var file = &ir.File{}
