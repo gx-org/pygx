@@ -1,0 +1,136 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package gxtests exports a C entry point that runs Go tests evaluating GX
+// functions on the TensorFlow backend inside a Python test process using
+// testing.Main.
+//
+// Limitations:
+//   - testing.Main exits directly via os.Exit, so host shutdown hooks (such as
+//     Python atexit handlers) do not run.
+//   - Blaze test sharding (TEST_TOTAL_SHARDS / TEST_SHARD_INDEX) is not
+//     supported.
+//   - Per-case XML reports (XML_OUTPUT_FILE) are not generated; Blaze uses the
+//     process exit code and Go's "--- FAIL" lines appear in the test log.
+package gxtests
+
+import "C"
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/interp/eagereval"
+	"github.com/gx-org/pygx/backends/tensorflow"
+	"github.com/gx-org/pygx/internal/pyelts"
+	"github.com/gx-org/pygx"
+
+	// Embed the gxtftests GX package into the test binary.
+	_ "google3/third_party/gxlang/pygx/backends/tensorflow/tests/gxtftests_gx"
+)
+
+const gxTestsPackagePath = "google3/third_party/gxlang/pygx/backends/tensorflow/tests/gxtftests"
+
+// gxtf_gxtests_main runs the TensorFlow backend Go tests with testing.Main
+// and exits the process with the test status.
+//
+// It replaces os.Args with Go test flags only (-test.v and -test.run from
+// TESTBRIDGE_TEST_ONLY) so Python and Blaze arguments never reach flag.Parse.
+// The function is called from Python using ctypes
+// (see third_party/gxlang/pygx/backends/tensorflow/all_test.py).
+//
+//export gxtf_gxtests_main
+func gxtf_gxtests_main() {
+	args := []string{"gxtests", "-test.v"}
+	if filter := os.Getenv("TESTBRIDGE_TEST_ONLY"); filter != "" {
+		args = append(args, "-test.run="+filter)
+	}
+	os.Args = args
+	testing.Main(regexp.MatchString, []testing.InternalTest{
+		{
+			Name: "TestTensorFlowBackend",
+			F:    testTensorFlowBackend,
+		},
+	}, nil, nil)
+}
+
+func evalIntSlice(t *testing.T, fnName string) []int {
+	t.Helper()
+	rtm := tensorflow.New(pygx.Builder())
+	pkg, err := rtm.Builder().Build(gxTestsPackagePath)
+	if err != nil {
+		t.Fatalf("Build(%q) failed: %v", gxTestsPackagePath, err)
+	}
+	fn, ok := pkg.IR().FindFunc(fnName).(*ir.FuncDecl)
+	if !ok {
+		t.Fatalf("%s is not a *ir.FuncDecl", fnName)
+	}
+	dev, err := rtm.Device(0)
+	if err != nil {
+		t.Fatalf("Device(0) failed: %v", err)
+	}
+	outs, err := eagereval.Run(dev, fn, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("eagereval.Run(%s) failed: %v", fnName, err)
+	}
+	if len(outs) != 1 {
+		t.Fatalf("eagereval.Run(%s) returned %d values, want 1", fnName, len(outs))
+	}
+	el, err := pyelts.CastFrom(outs[0])
+	if err != nil {
+		t.Fatalf("CastFrom output failed: %v", err)
+	}
+	npArr, err := el.PyObject().CallS("numpy")
+	if err != nil {
+		t.Fatalf("tensor.numpy() failed: %v", err)
+	}
+	pyList, err := npArr.CallS("tolist")
+	if err != nil {
+		t.Fatalf("array.tolist() failed: %v", err)
+	}
+	items, err := pyList.GoSlice()
+	if err != nil {
+		t.Fatalf("GoSlice() failed: %v", err)
+	}
+	got := make([]int, len(items))
+	for i, item := range items {
+		val, err := item.GoInt()
+		if err != nil {
+			t.Fatalf("element %d GoInt() failed: %v", i, err)
+		}
+		got[i] = val
+	}
+	return got
+}
+
+func testTensorFlowBackend(t *testing.T) {
+	tests := []struct {
+		name string
+		want []int
+	}{
+		{name: "Iota5", want: []int{0, 1, 2, 3, 4}},
+		{name: "Iota0", want: []int{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := evalIntSlice(t, tc.name)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%s() = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+}
