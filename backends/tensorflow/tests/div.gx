@@ -1,0 +1,43 @@
+package gxtftests
+
+import "py"
+
+// DivInt32 returns x / y with truncating integer division.
+func DivInt32[Shape []int](x, y [Shape...]int32) [Shape...]int32 {
+	return x / y
+}
+
+// DivInt64 returns x / y with truncating integer division.
+func DivInt64[Shape []int](x, y [Shape...]int64) [Shape...]int64 {
+	return x / y
+}
+
+// DivUint32 returns x / y with unsigned integer division.
+func DivUint32[Shape []int](x, y [Shape...]uint32) [Shape...]uint32 {
+	return x / y
+}
+
+// DivUint64 returns x / y with unsigned integer division.
+func DivUint64[Shape []int](x, y [Shape...]uint64) [Shape...]uint64 {
+	return x / y
+}
+
+// DivInt32ConstLHS returns {-7, 7, -7, 7} / y.
+func DivInt32ConstLHS(y [4]int32) [4]int32 {
+	return [4]int32{-7, 7, -7, 7} / y
+}
+
+// DivInt32ByTwo returns x / 2 for a scalar int32.
+func DivInt32ByTwo(x int32) int32 {
+	return x / 2
+}
+
+// DivFloat64 returns x / y with floating-point division.
+func DivFloat64[Shape []int](x, y [Shape...]float64) [Shape...]float64 {
+	return x / y
+}
+
+// DivObj returns x / y for dynamic Python objects.
+func DivObj(x, y py.Obj) py.Obj {
+	return x / y
+}

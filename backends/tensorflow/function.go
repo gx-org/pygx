@@ -156,8 +156,25 @@ func (f *Function) Add(lhs compute.Value, rhs compute.Value) (compute.Value, err
 }
 
 // Div returns the element-wise division of the two values.
+// Integer dtypes use truncating division toward zero to match Go and XLA;
+// floating-point dtypes use true division.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Div(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
+	shape, err := f.bld.OpShape(lhs)
+	if err != nil {
+		return nil, err
+	}
+	if shape.DType.IsInt() {
+		xEl, err := pyelts.CastFrom(lhs)
+		if err != nil {
+			return nil, err
+		}
+		yEl, err := pyelts.CastFrom(rhs)
+		if err != nil {
+			return nil, err
+		}
+		return pyelts.NewE(tf.Mod().CallS("truncatediv", xEl.Obj, yEl.Obj))
+	}
 	return binaryOp("__truediv__", lhs, rhs)
 }
 

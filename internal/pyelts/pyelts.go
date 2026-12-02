@@ -237,7 +237,6 @@ var binaryMethods = map[token.Token]string{
 	token.ADD:  "__add__",
 	token.SUB:  "__sub__",
 	token.MUL:  "__mul__",
-	token.QUO:  "__truediv__",
 	token.EQL:  "__eq__",
 	token.NEQ:  "__ne__",
 	token.LSS:  "__lt__",
@@ -257,9 +256,15 @@ func (el *Element) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.Numer
 		return el.call(env, method, typ, y)
 	}
 	// The other operators are computed by the backend:
-	// the Python remainder is floored (instead of truncated in GX)
+	// integer division truncates toward zero (Python's __truediv__ returns float64),
+	// the Python remainder is floored (instead of truncated in GX),
 	// and TensorFlow tensors do not support shift operators.
 	switch expr.Src.Op {
+	case token.QUO:
+		if arr := ir.ToArrayType(typ); arr != nil && ir.IsInteger(arr.DataType()) {
+			return el.backendBinaryOp(env, compute.Function.Div, y, typ)
+		}
+		return el.call(env, "__truediv__", typ, y)
 	case token.REM:
 		return el.backendBinaryOp(env, compute.Function.Rem, y, typ)
 	case token.SHL:
