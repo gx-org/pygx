@@ -177,6 +177,16 @@ func (f *Function) Abs(x compute.Value) (compute.Value, error) {
 	return unaryOp("abs", x)
 }
 
+// Ceil returns the Op that represents the output of the corresponding operation.
+func (f *Function) Ceil(x compute.Value) (compute.Value, error) {
+	return unaryOp("ceil", x)
+}
+
+// Floor returns the Op that represents the output of the corresponding operation.
+func (f *Function) Floor(x compute.Value) (compute.Value, error) {
+	return unaryOp("floor", x)
+}
+
 // Log1p returns the expression log(x+1).
 func (f *Function) Log1p(x compute.Value) (compute.Value, error) {
 	return unaryOp("log1p", x)
@@ -190,6 +200,12 @@ func (f *Function) Logistic(x compute.Value) (compute.Value, error) {
 // Neg returns the element-wise negation of x.
 func (f *Function) Neg(x compute.Value) (compute.Value, error) {
 	return unaryOp("negative", x)
+}
+
+// Round returns the Op that represents the output of the corresponding operation.
+// This operation rounds to the nearest even.
+func (f *Function) Round(x compute.Value) (compute.Value, error) {
+	return unaryOp("round", x)
 }
 
 // Sqrt returns the Op that represents the output of the corresponding operation.

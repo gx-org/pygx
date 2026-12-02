@@ -1,0 +1,39 @@
+package gxtftests
+
+import "math"
+
+func CeilFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Ceil(x)
+}
+
+func CeilFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Ceil(x)
+}
+
+func CeilBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Ceil(x)
+}
+
+func FloorFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Floor(x)
+}
+
+func FloorFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Floor(x)
+}
+
+func FloorBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Floor(x)
+}
+
+func RoundFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Round(x)
+}
+
+func RoundFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Round(x)
+}
+
+func RoundBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Round(x)
+}
