@@ -118,11 +118,6 @@ func (el *Element) Type() ir.Type {
 	return ir.UnknownType()
 }
 
-// ToHost transfers the value to the host.
-func (el *Element) ToHost() (hostio.Value, error) {
-	return el, nil
-}
-
 // Finalize releases the Python object.
 func (el *Element) Finalize() error {
 	el.Obj.Finalize()
