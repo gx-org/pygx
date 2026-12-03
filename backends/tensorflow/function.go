@@ -184,6 +184,54 @@ func (f *Function) Mul(lhs compute.Value, rhs compute.Value) (compute.Value, err
 	return binaryOp("__mul__", lhs, rhs)
 }
 
+// remBFloat16 computes Rem for bfloat16 operands via float32. TensorFlow's
+// TruncateMod has no CPU kernel for bfloat16; upcasting to float32 and casting
+// back is exact because bfloat16 shares the float32 exponent range and fmod of
+// two values in the format is exact.
+func (f *Function) remBFloat16(lhs, rhs compute.Value) (compute.Value, error) {
+	x32, err := f.ConvertDType(lhs, dtypes.Float32)
+	if err != nil {
+		return nil, err
+	}
+	y32, err := f.ConvertDType(rhs, dtypes.Float32)
+	if err != nil {
+		return nil, err
+	}
+	rem32, err := f.Rem(x32, y32)
+	if err != nil {
+		return nil, err
+	}
+	return f.ConvertDType(rem32, dtypes.BFloat16)
+}
+
+// Rem returns the element-wise remainder of lhs divided by rhs, with the sign
+// of the dividend to match Go and XLA.
+// Standard broadcasting rules apply (see documentation).
+func (f *Function) Rem(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
+	shape, err := f.bld.OpShape(lhs)
+	if err != nil {
+		return nil, err
+	}
+	if shape.DType == dtypes.BFloat16 {
+		return f.remBFloat16(lhs, rhs)
+	}
+	xEl, err := pyelts.CastFrom(lhs)
+	if err != nil {
+		return nil, err
+	}
+	yEl, err := pyelts.CastFrom(rhs)
+	if err != nil {
+		return nil, err
+	}
+	if shape.DType.IsUnsigned() {
+		// TensorFlow's TruncateMod OpDef omits unsigned integers. For unsigned
+		// types, FloorMod has identical semantics, has CPU and GPU kernels for
+		// uint32 and uint64, and lowers directly to XLA Rem.
+		return pyelts.NewE(tfmath.Mod().CallS("floormod", xEl.Obj, yEl.Obj))
+	}
+	return pyelts.NewE(tf.Mod().CallS("truncatemod", xEl.Obj, yEl.Obj))
+}
+
 // Sub returns the element-wise subtraction of the two values.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Sub(lhs compute.Value, rhs compute.Value) (compute.Value, error) {

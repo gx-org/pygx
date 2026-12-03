@@ -1,0 +1,55 @@
+package gxtftests
+
+import "py"
+
+func RemInt32[Shape []int](x, y [Shape...]int32) [Shape...]int32 {
+	return x % y
+}
+
+func RemInt64[Shape []int](x, y [Shape...]int64) [Shape...]int64 {
+	return x % y
+}
+
+func RemUint32[Shape []int](x, y [Shape...]uint32) [Shape...]uint32 {
+	return x % y
+}
+
+func RemUint64[Shape []int](x, y [Shape...]uint64) [Shape...]uint64 {
+	return x % y
+}
+
+func RemInt32ConstLHS(y [4]int32) [4]int32 {
+	return [4]int32{-7, 7, -7, 7} % y
+}
+
+func RemInt32ArrayArray() [3]int32 {
+	return [3]int32{6, 7, 8} % [3]int32{3, 3, 3}
+}
+
+func RemInt32ArrayAtomic() [3]int32 {
+	return [3]int32{6, 7, 8} % 3
+}
+
+func RemInt32AtomicArray() [3]int32 {
+	return 20 % [3]int32{6, 7, 8}
+}
+
+func RemInt32ArrayScalar[Shape []int](x [Shape...]int32, s int32) [Shape...]int32 {
+	return x % s
+}
+
+func RemInt32ScalarArray[Shape []int](s int32, y [Shape...]int32) [Shape...]int32 {
+	return s % y
+}
+
+func RemInt32ByTwo(x int32) int32 {
+	return x % 2
+}
+
+func DivRemInt32ByTwo(x int32) (int32, int32) {
+	return x / 2, x % 2
+}
+
+func RemObj(x, y py.Obj) py.Obj {
+	return x % y
+}
