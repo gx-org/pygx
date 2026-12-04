@@ -1,0 +1,36 @@
+package gxtftests
+
+import (
+	"math"
+	"math/grad"
+)
+
+func LogFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Log(x)
+}
+
+func LogFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Log(x)
+}
+
+func LogBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Log(x)
+}
+
+func LogVJPFloat32[Shape []int](x [Shape...]float32, cotangent [Shape...]float32) ([Shape...]float32, [Shape...]float32) {
+	reverseLog := grad.Reverse(math.Log)
+	forward, backward := reverseLog(x)
+	return forward, backward(cotangent)
+}
+
+func LogVJPFloat64[Shape []int](x [Shape...]float64, cotangent [Shape...]float64) ([Shape...]float64, [Shape...]float64) {
+	reverseLog := grad.Reverse(math.Log)
+	forward, backward := reverseLog(x)
+	return forward, backward(cotangent)
+}
+
+func LogVJPBFloat16[Shape []int](x [Shape...]bfloat16, cotangent [Shape...]bfloat16) ([Shape...]bfloat16, [Shape...]bfloat16) {
+	reverseLog := grad.Reverse(math.Log)
+	forward, backward := reverseLog(x)
+	return forward, backward(cotangent)
+}

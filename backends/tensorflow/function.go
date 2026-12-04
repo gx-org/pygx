@@ -258,6 +258,11 @@ func (f *Function) Floor(x compute.Value) (compute.Value, error) {
 	return unaryOp("floor", x)
 }
 
+// Log returns the Op that represents the output of the corresponding operation.
+func (f *Function) Log(x compute.Value) (compute.Value, error) {
+	return unaryOp("log", x)
+}
+
 // Log1p returns the expression log(x+1).
 func (f *Function) Log1p(x compute.Value) (compute.Value, error) {
 	return unaryOp("log1p", x)
