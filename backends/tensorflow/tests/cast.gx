@@ -19,3 +19,13 @@ func CastFloat32ToInt64(x [17]float32) [17]int64 {
 func CastBoolToFloat32(x [2][10]float32) [2][10]float32 {
 	return [2][10]float32(x != 0)
 }
+
+// CastScalarBoolToFloat32 converts scalar-typed x != 0 to float32.
+func CastScalarBoolToFloat32(x float32) float32 {
+	return float32(x != 0)
+}
+
+// CastScalarFloat32ToFloat32 converts scalar-typed float32 to float32.
+func CastScalarFloat32ToFloat32(x float32) float32 {
+	return float32(x)
+}
