@@ -470,7 +470,7 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		}
 	}
 	for i := k; i < len(sliceSizes); i++ {
-		if sliceSizes[i] < 0 {
+		if sliceSizes[i] < 0 && sliceSizes[i] != shapes.DynamicDim {
 			return nil, errors.Errorf("Gather: unsupported sliceSize %d for axis %d", sliceSizes[i], i)
 		}
 	}
@@ -520,6 +520,16 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	clampedIndices, err := clampIndicesToWindow(indicesObj, indexedDims, one, tfTargetType)
 	if err != nil {
 		return nil, err
+	}
+	if k == 1 {
+		// Use tf.gather for single-axis indexing so rank-0 outputs have valid
+		// gradients (tf.gather_nd's ScatterNd gradient rejects scalar updates)
+		// and zero-sized trailing dimensions work on CPU.
+		squeezedIndices, err := tf.Mod().CallS("squeeze", clampedIndices, []int{-1})
+		if err != nil {
+			return nil, err
+		}
+		return pyelts.NewE(tf.Mod().CallS("gather", opEl.Obj, squeezedIndices))
 	}
 	return pyelts.NewE(tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices))
 }

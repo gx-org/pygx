@@ -26,3 +26,13 @@ func Gather1DIndex(params [3][2]float32, indices [1]int) [1][2]float32 {
 func Gather2DMultiAxis(params [3][2]float32, indices [4][2]int) [4]float32 {
 	return shape.Gather(params, indices)
 }
+
+// Gather1DScalar gathers a single element from a 1-axis array using a 1D index.
+func Gather1DScalar(params [6]float32, indices [1]int) [1]float32 {
+	return shape.Gather(params, indices)
+}
+
+// GatherGeneric2D gathers slices from a parametric 2-axis array.
+func GatherGeneric2D[M, N int](params [M][N]float32, indices [1][1]int) [1][N]float32 {
+	return shape.Gather(params, indices)
+}

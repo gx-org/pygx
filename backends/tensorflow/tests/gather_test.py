@@ -119,6 +119,69 @@ class TfGatherTest(tf.test.TestCase):
       gradient = tf.convert_to_tensor(tape.gradient(gathered, params))
       self.assertAllEqual(expected_gradient, gradient)
 
+  def test_dynamic_and_empty_trailing_dimensions(self):
+    def gather_dynamic(params, indices):
+      rows, columns = params.shape.as_list()
+      return gxtftests.GatherGeneric2D(rows, columns, params, indices)
+
+    signature = [
+        tf.TensorSpec(shape=[None, None], dtype=tf.float32),
+        tf.TensorSpec(shape=[1, 1], dtype=tf.int64),
+    ]
+    for compiled in (
+        tf.function(gather_dynamic, input_signature=signature),
+        tf.function(
+            gather_dynamic, input_signature=signature, jit_compile=True
+        ),
+    ):
+      matrix_a = tf.constant(
+          [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], dtype=tf.float32
+      )
+      matrix_b = tf.constant(
+          [[10.0, 20.0, 30.0, 40.0], [50.0, 60.0, 70.0, 80.0]],
+          dtype=tf.float32,
+      )
+      self.assertAllEqual(
+          np.array([[5.0, 6.0]], dtype=np.float32),
+          compiled(matrix_a, tf.constant([[99]], dtype=tf.int64)),
+      )
+      self.assertAllEqual(
+          np.array([[10.0, 20.0, 30.0, 40.0]], dtype=np.float32),
+          compiled(matrix_b, tf.constant([[-2]], dtype=tf.int64)),
+      )
+
+    empty_gathered = self._eval(
+        lambda params, indices: gxtftests.GatherGeneric2D(
+            params.shape[0], params.shape[1], params, indices
+        ),
+        tf.zeros((3, 0), dtype=tf.float32),
+        tf.constant([[5]], dtype=tf.int64),
+    )
+    self.assertEqual(empty_gathered.shape, (1, 0))
+
+  def test_rank0_output_gradient(self):
+    params = tf.constant([8.0, 1.0, 2.0, 3.0, 7.0, 5.0], dtype=tf.float32)
+    for raw_index, expected_value, expected_gradient in [
+        (-5, 8.0, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        (2, 2.0, [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]),
+        (100, 5.0, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]),
+    ]:
+      indices = tf.constant([raw_index], dtype=tf.int64)
+      for evaluate in (
+          gxtftests.Gather1DScalar,
+          tf.function(gxtftests.Gather1DScalar),
+          tf.function(gxtftests.Gather1DScalar, jit_compile=True),
+      ):
+        with tf.GradientTape() as tape:
+          tape.watch(params)
+          gathered = evaluate(params, indices)
+        self.assertEqual(gathered.shape, ())
+        self.assertAllEqual(np.float32(expected_value), gathered)
+        gradient = tf.convert_to_tensor(tape.gradient(gathered, params))
+        self.assertAllEqual(
+            np.array(expected_gradient, dtype=np.float32), gradient
+        )
+
 
 if __name__ == "__main__":
   absltest.main()
