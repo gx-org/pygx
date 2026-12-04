@@ -952,3 +952,165 @@ func (f *Function) ReduceMax(x compute.Value, axes ...int) (compute.Value, error
 	}
 	return pyelts.NewE(tfmath.Mod().CallS("reduce_max", xEl.Obj, axes))
 }
+
+const einsumLabels = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+func dotGeneralEquation(
+	lhsRank int, lhsContractingAxes, lhsBatchAxes []int,
+	rhsRank int, rhsContractingAxes, rhsBatchAxes []int,
+) (string, error) {
+	if len(lhsContractingAxes) != len(rhsContractingAxes) {
+		return "", errors.Errorf("DotGeneral: contracting axes count mismatch: lhs=%d, rhs=%d", len(lhsContractingAxes), len(rhsContractingAxes))
+	}
+	if len(lhsBatchAxes) != len(rhsBatchAxes) {
+		return "", errors.Errorf("DotGeneral: batch axes count mismatch: lhs=%d, rhs=%d", len(lhsBatchAxes), len(rhsBatchAxes))
+	}
+	lhsLabels := make([]byte, lhsRank)
+	rhsLabels := make([]byte, rhsRank)
+	outputLabels := make([]byte, 0, lhsRank+rhsRank)
+	nextLabel := 0
+	allocateLabel := func() (byte, error) {
+		if nextLabel >= len(einsumLabels) {
+			return 0, errors.Errorf("DotGeneral: too many distinct axes (> %d)", len(einsumLabels))
+		}
+		label := einsumLabels[nextLabel]
+		nextLabel++
+		return label, nil
+	}
+	assignPairs := func(kind string, lhsAxes, rhsAxes []int, emitOutput bool) error {
+		for i, lhsAxis := range lhsAxes {
+			rhsAxis := rhsAxes[i]
+			if lhsAxis < 0 || lhsAxis >= lhsRank {
+				return errors.Errorf("DotGeneral: lhs %s axis %d out of bounds for rank %d", kind, lhsAxis, lhsRank)
+			}
+			if lhsLabels[lhsAxis] != 0 {
+				return errors.Errorf("DotGeneral: lhs axis %d used more than once", lhsAxis)
+			}
+			if rhsAxis < 0 || rhsAxis >= rhsRank {
+				return errors.Errorf("DotGeneral: rhs %s axis %d out of bounds for rank %d", kind, rhsAxis, rhsRank)
+			}
+			if rhsLabels[rhsAxis] != 0 {
+				return errors.Errorf("DotGeneral: rhs axis %d used more than once", rhsAxis)
+			}
+			label, err := allocateLabel()
+			if err != nil {
+				return err
+			}
+			lhsLabels[lhsAxis] = label
+			rhsLabels[rhsAxis] = label
+			if emitOutput {
+				outputLabels = append(outputLabels, label)
+			}
+		}
+		return nil
+	}
+	if err := assignPairs("batch", lhsBatchAxes, rhsBatchAxes, true); err != nil {
+		return "", err
+	}
+	if err := assignPairs("contracting", lhsContractingAxes, rhsContractingAxes, false); err != nil {
+		return "", err
+	}
+	for _, operandLabels := range [][]byte{lhsLabels, rhsLabels} {
+		for axis, existingLabel := range operandLabels {
+			if existingLabel != 0 {
+				continue
+			}
+			label, err := allocateLabel()
+			if err != nil {
+				return "", err
+			}
+			operandLabels[axis] = label
+			outputLabels = append(outputLabels, label)
+		}
+	}
+	return string(lhsLabels) + "," + string(rhsLabels) + "->" + string(outputLabels), nil
+}
+
+func dotGeneralSignedBitcast(dtype dtypes.DType) (dtypes.DType, bool) {
+	switch dtype {
+	case dtypes.Uint32:
+		return dtypes.Int32, true
+	case dtypes.Uint64:
+		return dtypes.Int64, true
+	default:
+		return dtypes.InvalidDType, false
+	}
+}
+
+// DotGeneral computes a general tensor contraction with output layout
+// [batch axes..., lhs free axes..., rhs free axes...].
+func (f *Function) DotGeneral(
+	lhs compute.Value,
+	lhsContractingAxes, lhsBatchAxes []int,
+	rhs compute.Value,
+	rhsContractingAxes, rhsBatchAxes []int,
+	config compute.DotGeneralConfig,
+) (compute.Value, error) {
+	lhsShape, err := f.bld.OpShape(lhs)
+	if err != nil {
+		return nil, err
+	}
+	rhsShape, err := f.bld.OpShape(rhs)
+	if err != nil {
+		return nil, err
+	}
+	if lhsShape.DType != rhsShape.DType {
+		return nil, errors.Errorf("DotGeneral: mismatched input dtypes %v and %v", lhsShape.DType, rhsShape.DType)
+	}
+	equation, err := dotGeneralEquation(lhsShape.Rank(), lhsContractingAxes, lhsBatchAxes, rhsShape.Rank(), rhsContractingAxes, rhsBatchAxes)
+	if err != nil {
+		return nil, err
+	}
+
+	accumulatorDType := lhsShape.DType
+	if config.AccumulatorDType != dtypes.InvalidDType {
+		accumulatorDType = config.AccumulatorDType
+	}
+	outputDType := lhsShape.DType
+	if config.OutputDType != dtypes.InvalidDType {
+		outputDType = config.OutputDType
+	}
+	if accumulatorDType != lhsShape.DType {
+		if lhs, err = f.ConvertDType(lhs, accumulatorDType); err != nil {
+			return nil, err
+		}
+		if rhs, err = f.ConvertDType(rhs, accumulatorDType); err != nil {
+			return nil, err
+		}
+	}
+
+	// TensorFlow's Einsum op lacks CPU kernels for uint32/uint64 (and lacks an
+	// XLA kernel for uint32). Bitcast unsigned operands to same-width signed
+	// integers so modular two's-complement multiply-accumulate matches, then
+	// bitcast the result back.
+	signedDType, isUnsigned := dotGeneralSignedBitcast(accumulatorDType)
+	if isUnsigned {
+		if lhs, err = f.Bitcast(lhs, signedDType); err != nil {
+			return nil, err
+		}
+		if rhs, err = f.Bitcast(rhs, signedDType); err != nil {
+			return nil, err
+		}
+	}
+	lhsElement, err := pyelts.CastFrom(lhs)
+	if err != nil {
+		return nil, err
+	}
+	rhsElement, err := pyelts.CastFrom(rhs)
+	if err != nil {
+		return nil, err
+	}
+	var result compute.Value
+	if result, err = pyelts.NewE(tf.Mod().CallS("einsum", equation, lhsElement.Obj, rhsElement.Obj)); err != nil {
+		return nil, err
+	}
+	if isUnsigned {
+		if result, err = f.Bitcast(result, accumulatorDType); err != nil {
+			return nil, err
+		}
+	}
+	if outputDType != accumulatorDType {
+		return f.ConvertDType(result, outputDType)
+	}
+	return result, nil
+}

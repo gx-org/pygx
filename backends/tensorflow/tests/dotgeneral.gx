@@ -1,0 +1,88 @@
+package gxtftests
+
+import (
+	"math/grad"
+	"num"
+)
+
+func MatMulFloat32[M, K, N int](x [M][K]float32, y [K][N]float32) [M][N]float32 {
+	return num.MatMul(x, y)
+}
+
+func MatMulFloat64[M, K, N int](x [M][K]float64, y [K][N]float64) [M][N]float64 {
+	return num.MatMul(x, y)
+}
+
+func MatMulBFloat16[M, K, N int](x [M][K]bfloat16, y [K][N]bfloat16) [M][N]bfloat16 {
+	return num.MatMul(x, y)
+}
+
+func MatMulInt32[M, K, N int](x [M][K]int32, y [K][N]int32) [M][N]int32 {
+	return num.MatMul(x, y)
+}
+
+func MatMulInt64[M, K, N int](x [M][K]int64, y [K][N]int64) [M][N]int64 {
+	return num.MatMul(x, y)
+}
+
+func MatMulUint32[M, K, N int](x [M][K]uint32, y [K][N]uint32) [M][N]uint32 {
+	return num.MatMul(x, y)
+}
+
+func MatMulUint64[M, K, N int](x [M][K]uint64, y [K][N]uint64) [M][N]uint64 {
+	return num.MatMul(x, y)
+}
+
+func DotFloat32[K int](x, y [K]float32) float32 {
+	return num.Dot(x, y)
+}
+
+func MatVecMulFloat32[M, K int](x [M][K]float32, y [K]float32) [M]float32 {
+	return num.MatVecMul(x, y)
+}
+
+func VecMatMulFloat32[K, N int](x [K]float32, y [K][N]float32) [N]float32 {
+	return num.VecMatMul(x, y)
+}
+
+func DotGeneralMultiBatchContractFloat32(lhs [2][3][4][5][6]float32, rhs [4][6][3][2][7]float32) [3][2][5][7]float32 {
+	return num.Einsum[[]int{4, 2}][[]int{1, 0}][[]int{1, 0}][[]int{2, 3}](lhs, rhs)
+}
+
+func DotGeneralScalarMulFloat32(lhs float32, rhs [2][3]float32) [2][3]float32 {
+	return num.Einsum[[]int{}][[]int{}][[]int{}][[]int{}](lhs, rhs)
+}
+
+func EinsumBatchMatMulFloat32(a [2][3][4]float32, b [2][4][5]float32) [2][3][5]float32 {
+	c{b, i, k} := einsum(a{b, i, j} * b{b, j, k})
+	return c
+}
+
+func EinsumCrossInt32(a, b [2]int32) [2][2]int32 {
+	c{i, j} := einsum(a{i} * b{j})
+	return c
+}
+
+func MatMulVJPFloat64(x [2][3]float64, y [3][5]float64, cotangent [2][5]float64) ([2][5]float64, [2][3]float64, [3][5]float64) {
+	vjp := grad.Reverse(num.MatMul)
+	output, gradX, gradY := vjp(x, y)
+	return output, gradX(cotangent), gradY(cotangent)
+}
+
+func MatVecMulVJPFloat64(x [3][2]float64, y [2]float64, cotangent [3]float64) ([3]float64, [3][2]float64, [2]float64) {
+	vjp := grad.Reverse(num.MatVecMul)
+	output, gradX, gradY := vjp(x, y)
+	return output, gradX(cotangent), gradY(cotangent)
+}
+
+func VecMatMulVJPXFloat64(x [3]float64, y [3][2]float64, cotangent [2]float64) ([2]float64, [3]float64) {
+	vjp := grad.Reverse(num.VecMatMul)
+	output, gradX, _ := vjp(x, y)
+	return output, gradX(cotangent)
+}
+
+func DotVJPFloat64(x [3]float64, y [3]float64, cotangent float64) (float64, [3]float64, [3]float64) {
+	vjp := grad.Reverse(num.Dot)
+	output, gradX, gradY := vjp(x, y)
+	return output, gradX(cotangent), gradY(cotangent)
+}
