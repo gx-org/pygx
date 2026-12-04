@@ -253,6 +253,11 @@ func (f *Function) Cos(x compute.Value) (compute.Value, error) {
 	return unaryOp("cos", x)
 }
 
+// Erf returns the error function of x.
+func (f *Function) Erf(x compute.Value) (compute.Value, error) {
+	return unaryOp("erf", x)
+}
+
 // Floor returns the Op that represents the output of the corresponding operation.
 func (f *Function) Floor(x compute.Value) (compute.Value, error) {
 	return unaryOp("floor", x)
