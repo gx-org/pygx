@@ -258,6 +258,11 @@ func (f *Function) Erf(x compute.Value) (compute.Value, error) {
 	return unaryOp("erf", x)
 }
 
+// Expm1 returns the expression exp(x) - 1.
+func (f *Function) Expm1(x compute.Value) (compute.Value, error) {
+	return unaryOp("expm1", x)
+}
+
 // Floor returns the Op that represents the output of the corresponding operation.
 func (f *Function) Floor(x compute.Value) (compute.Value, error) {
 	return unaryOp("floor", x)
