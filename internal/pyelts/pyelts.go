@@ -464,7 +464,10 @@ func (el *Element) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.N
 
 // SliceAt returns the element of el on the first axis at the given index.
 func (el *Element) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	return el.SliceArray(expr, index, typ)
+	if constantIndex, ok := index.(engine.ConstantElement); ok {
+		return el.sliceArrayFromConstant(constantIndex, typ)
+	}
+	return el.sliceAtFromNode(env, index, typ)
 }
 
 // Slice returns a slice of the array.
@@ -477,8 +480,47 @@ func (el *Element) SliceArray(expr ir.Expr, index engine.NumericalElement, typ i
 	if constantIndex, ok := index.(engine.ConstantElement); ok {
 		return el.sliceArrayFromConstant(constantIndex, typ)
 	}
-	// TODO(b/592508077): Support runtime tensor indices with XLA-matching clamping.
 	return nil, fmt.Errorf("cannot use %T as an array index: not supported", index)
+}
+
+func (el *Element) sliceAtFromNode(env *engine.Env, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	indexNode, err := cast.To[materialise.Node](index)
+	if err != nil {
+		return nil, fmt.Errorf("cannot use %T as an array index: %w", index, err)
+	}
+	shape, err := el.EvalShape()
+	if err != nil {
+		return nil, err
+	}
+	if len(shape.Dimensions) == 0 {
+		return nil, fmt.Errorf("cannot index scalar element")
+	}
+	graph := env.Engine().Graph()
+	indexShape, err := graph.Builder().OpShape(indexNode.Value())
+	if err != nil {
+		return nil, err
+	}
+	if !indexShape.IsScalar() {
+		return nil, fmt.Errorf("array index must be scalar, got shape %s", indexShape)
+	}
+	startIndices, err := graph.Reshape(indexNode.Value(), 1)
+	if err != nil {
+		return nil, err
+	}
+	remaining := shape.Dimensions[1:]
+	// XLA Gather parameters for indexing axis 0 of the operand:
+	//   indexVectorAxis=0: dimension 0 of startIndices is the index vector.
+	//   startIndexMap=[0]: the single index element maps to operand axis 0.
+	//   collapsedSliceAxes=[0]: axis 0 is collapsed (removed) from the output.
+	//   sliceSizes=[1]+remaining: take 1 element along axis 0, full size along others.
+	//   offsetAxes=[0..len(remaining)-1]: window result axes appear first in output.
+	sliceSizes := append([]int{1}, remaining...)
+	offsetAxes := make([]int, len(remaining))
+	for i := range offsetAxes {
+		offsetAxes[i] = i
+	}
+	val, err := graph.Gather(el, startIndices, 0, offsetAxes, []int{0}, []int{0}, sliceSizes, false)
+	return fromBackend(val, err, typ)
 }
 
 func (el *Element) sliceArrayFromConstant(index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {

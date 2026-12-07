@@ -15,6 +15,39 @@ func IndexConstGeneric[N int](a [N]float32) float32 {
 	return a[1]
 }
 
+func IndexRuntime1D(a [4]float32, i int64) float32 {
+	return a[i]
+}
+
+func IndexRuntime1DInt32(a [4]float32, i int32) float32 {
+	return a[i]
+}
+
+func IndexRuntime1DUint32(a [4]float32, i uint32) float32 {
+	return a[i]
+}
+
+func IndexRuntime1DUint64(a [4]float32, i uint64) float32 {
+	return a[i]
+}
+
+func IndexRuntime2D(a [3][2]float32, i, j int64) ([2]float32, float32) {
+	return a[i], a[i][j]
+}
+
+func IndexRuntimeFromArray(a [3]int64, indices [3]int64) (int64, int64, int64) {
+	return a[indices[0]], a[indices[1]], a[indices[2]]
+}
+
+func IndexRuntimeGeneric2D[M, N int](a [M][N]float32, i int64) [N]float32 {
+	return a[i]
+}
+
+// IndexRuntime3D indexes a 3-axis float32 array with a runtime index.
+func IndexRuntime3D(a [2][3][2]float32, i int64) [3][2]float32 {
+	return a[i]
+}
+
 // RangeSumIndex1D sums elements of a 1-axis array via index-only range.
 func RangeSumIndex1D(a [4]int32) int32 {
 	total := int32(0)
