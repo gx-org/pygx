@@ -120,11 +120,11 @@ class PygxTest(googletest.TestCase):
     self.assertEqual(4, a.Add(b).to_host())
 
   def testGeneric(self):
-    a = self._generic.VecF32(3)
+    a = self._generic.ZeroVecF32(3)
     np.testing.assert_equal(a.to_host(), np.array([0, 0, 0], dtype=np.float32))
 
   def testGenericSlice(self):
-    a = self._generic.ArrayF32([2, 3])
+    a = self._generic.ZeroArrayF32([2, 3])
     np.testing.assert_equal(
         a.to_host(), np.array([[0, 0, 0], [0, 0, 0]], dtype=np.float32)
     )
