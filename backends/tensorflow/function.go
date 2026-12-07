@@ -294,6 +294,11 @@ func (f *Function) Round(x compute.Value) (compute.Value, error) {
 	return unaryOp("round", x)
 }
 
+// Rsqrt returns the element-wise reciprocal of square root operation 1/sqrt(x).
+func (f *Function) Rsqrt(x compute.Value) (compute.Value, error) {
+	return unaryOp("rsqrt", x)
+}
+
 // Sin returns the Op that represents the output of the corresponding operation.
 func (f *Function) Sin(x compute.Value) (compute.Value, error) {
 	return unaryOp("sin", x)
