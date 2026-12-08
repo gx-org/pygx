@@ -7,8 +7,6 @@ import ctypes
 import enum
 from typing import Any, Protocol, TypeVar
 
-# Import JAX so that all devices are registered with XLA.
-import jax  # pylint: disable=unused-import
 import numpy as np
 
 _CgxHandle = ctypes.c_uint64
