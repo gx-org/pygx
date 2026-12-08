@@ -21,6 +21,7 @@ class PygxTest(googletest.TestCase):
   PKGVARS_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/pkgvars"
   )
+  STRUCTS_PACKAGE = "github.com/gx-org/pygx/tests/structs"
 
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)
@@ -30,10 +31,12 @@ class PygxTest(googletest.TestCase):
     self._generic = dyngx.build_package(self._dev, self.GENERIC_PACKAGE)
     self._params = dyngx.build_package(self._dev, self.PARAMETERS_PACKAGE)
     self._pkgvars = dyngx.build_package(self._dev, self.PKGVARS_PACKAGE)
+    self._structs = dyngx.build_package(self._dev, self.STRUCTS_PACKAGE)
     self.assertIsNotNone(self._basic)
     self.assertIsNotNone(self._generic)
     self.assertIsNotNone(self._params)
     self.assertIsNotNone(self._pkgvars)
+    self.assertIsNotNone(self._structs)
 
   def testPackage_ListFunctions(self):
     attrs = dir(self._basic)
@@ -127,6 +130,31 @@ class PygxTest(googletest.TestCase):
     a = self._generic.ZeroArrayF32([2, 3])
     np.testing.assert_equal(
         a.to_host(), np.array([[0, 0, 0], [0, 0, 0]], dtype=np.float32)
+    )
+
+  def testReturnSlices(self):
+    self.assertEqual(self._structs.EmptySlice(), [])
+
+    composite = self._structs.NewComposite(np.int32(5))
+    self.assertIsInstance(composite.Items, list)
+    self.assertEqual([el.to_host() for el in composite.Items], [10, 5])
+
+    nested = self._structs.NestedSlice(np.int32(5))
+    self.assertIsInstance(nested, list)
+    self.assertEqual(
+        [[el.to_host() for el in sub] for sub in nested],
+        [[1, 2], [], [5]],
+    )
+
+    structs_slice = self._structs.SliceOfStructs(np.int32(1))
+    self.assertIsInstance(structs_slice, list)
+    self.assertLen(structs_slice, 2)
+    self.assertIsInstance(structs_slice[0], dyngx.Instance)
+    np.testing.assert_array_equal(
+        structs_slice[0].B.to_host(), np.array([1, 2, 3], dtype=np.float32)
+    )
+    np.testing.assert_array_equal(
+        structs_slice[1].B.to_host(), np.array([5, 6, 7], dtype=np.float32)
     )
 
 

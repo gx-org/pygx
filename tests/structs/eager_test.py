@@ -165,6 +165,42 @@ class EagerStructsTest(googletest.TestCase):
     ):
       bad_composite.UnnamedReceiver(np.int32(7))
 
+  def testSliceFields(self):
+    composite = self._structs.NewComposite(np.int32(5))
+    self.assertIsInstance(composite.Items, list)
+    self.assertLen(composite.Items, 2)
+    for item in composite.Items:
+      self.assertIsInstance(item, tf.Tensor)
+    np.testing.assert_array_equal(
+        composite.Items, np.array([10, 5], dtype=np.int32)
+    )
+
+    holder = self._structs.NewSliceHolder(np.int32(5))
+    self.assertEqual(holder.Empty, [])
+    self.assertIsInstance(holder.Items, list)
+    np.testing.assert_array_equal(
+        holder.Items, np.array([10, 5], dtype=np.int32)
+    )
+    self.assertIsInstance(holder.Nested, list)
+    self.assertLen(holder.Nested, 3)
+    np.testing.assert_array_equal(
+        holder.Nested[0], np.array([1, 2], dtype=np.int32)
+    )
+    self.assertEqual(holder.Nested[1], [])
+    np.testing.assert_array_equal(
+        holder.Nested[2], np.array([5], dtype=np.int32)
+    )
+    self.assertIsInstance(holder.Structs, list)
+    self.assertLen(holder.Structs, 2)
+    self.assertIsInstance(holder.Structs[0], dyngx.Instance)
+    self.assertIsInstance(holder.Structs[0].B, tf.Tensor)
+    np.testing.assert_array_equal(
+        holder.Structs[0].B, np.array([1, 2, 3], dtype=np.float32)
+    )
+    np.testing.assert_array_equal(
+        holder.Structs[1].B, np.array([9, 10, 11], dtype=np.float32)
+    )
+
 
 if __name__ == "__main__":
   googletest.main()

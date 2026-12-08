@@ -68,6 +68,7 @@ class CgxTest(googletest.TestCase):
   PKGVARS_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/pkgvars"
   )
+  STRUCTS_PACKAGE = "github.com/gx-org/pygx/tests/structs"
   TRACE_PACKAGE = "github.com/gx-org/pygx/tests/trace"
   UNEXPORTED_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/unexported"
@@ -606,6 +607,102 @@ class CgxTest(googletest.TestCase):
     gc.collect()
     after = cgx.handle_count()
     self.assertEqual(before, after)
+
+  def testSliceElements(self):
+    runtime = pygxtesting.new_graph_runtime()
+    device = runtime.get_device(0)
+    package = device.build_package(self.STRUCTS_PACKAGE)
+    gc.collect()
+    before = cgx.handle_count()
+
+    empty_val = package.find_function("EmptySlice").run([]).return_values()[0]
+    self.assertEqual(empty_val.kind(), cgx.Kind.CGX_SLICE)
+    self.assertEqual(empty_val.slice_elements(), [])
+    self.assertEqual(
+        cgx.python_value_from_gx_value(device, package, empty_val), []
+    )
+
+    five = cgx.Value.from_int32(device, 5)
+    composite_val = (
+        package.find_function("NewComposite").run([five]).return_values()[0]
+    )
+    items_val = composite_val.get_field("Items")
+    self.assertEqual(items_val.kind(), cgx.Kind.CGX_SLICE)
+    self.assertEqual(
+        [el.int32_value() for el in items_val.slice_elements()], [10, 5]
+    )
+    py_items = cgx.python_value_from_gx_value(device, package, items_val)
+    self.assertIsInstance(py_items, list)
+    assert isinstance(py_items, list)
+    self.assertEqual([el.to_host() for el in py_items], [10, 5])
+
+    nested_val = (
+        package.find_function("NestedSlice").run([five]).return_values()[0]
+    )
+    self.assertEqual(nested_val.kind(), cgx.Kind.CGX_SLICE)
+    for dev_arg, pkg_arg in ((device, package), (None, None)):
+      py_nested = cgx.python_value_from_gx_value(dev_arg, pkg_arg, nested_val)
+      self.assertIsInstance(py_nested, list)
+      assert isinstance(py_nested, list)
+      self.assertEqual(
+          [[el.to_host() for el in sub] for sub in py_nested],
+          [[1, 2], [], [5]],
+      )
+
+    one = cgx.Value.from_int32(device, 1)
+    structs_val = (
+        package.find_function("SliceOfStructs").run([one]).return_values()[0]
+    )
+    self.assertEqual(structs_val.kind(), cgx.Kind.CGX_SLICE)
+    py_structs = cgx.python_value_from_gx_value(device, package, structs_val)
+    self.assertIsInstance(py_structs, list)
+    assert isinstance(py_structs, list)
+    self.assertLen(py_structs, 2)
+    self.assertIsInstance(py_structs[0], cgx.Interface)
+    self.assertEqual(py_structs[0].interface.name(), "SB")
+    np.testing.assert_array_equal(
+        py_structs[1].receiver.get_field("B").to_ndarray(),
+        np.array([5.0, 6.0, 7.0], dtype=np.float32),
+    )
+    py_structs_raw = cgx.python_value_from_gx_value(None, None, structs_val)
+    self.assertIsInstance(py_structs_raw, list)
+    assert isinstance(py_structs_raw, list)
+    self.assertLen(py_structs_raw, 2)
+    self.assertIsInstance(py_structs_raw[0], cgx.Value)
+    self.assertEqual(py_structs_raw[0].kind(), cgx.Kind.CGX_STRUCT)
+
+    del empty_val, five, composite_val, items_val, py_items
+    del nested_val, py_nested, one, structs_val, py_structs, py_structs_raw
+    gc.collect()
+    self.assertEqual(cgx.handle_count(), before)
+
+  def testSliceElements_Errors(self):
+    runtime = pygxtesting.new_graph_runtime()
+    device = runtime.get_device(0)
+    gc.collect()
+    before = cgx.handle_count()
+
+    with self.assertRaisesRegex(RuntimeError, "invalid handle 0"):
+      cgx.Value(0, owned=False).slice_elements()
+
+    released = cgx.Value.from_int64(device, 7)
+    stale = cgx.Value(released.handle, owned=False)
+    del released
+    gc.collect()
+    with self.assertRaisesRegex(RuntimeError, "invalid handle"):
+      stale.slice_elements()
+
+    int_val = cgx.Value.from_int64(device, 42)
+    with self.assertRaisesRegex(RuntimeError, "cannot convert"):
+      int_val.slice_elements()
+
+    py_val = cgx.Value.from_object([1, 2])
+    with self.assertRaisesRegex(RuntimeError, "cannot convert"):
+      py_val.slice_elements()
+
+    del int_val, py_val
+    gc.collect()
+    self.assertEqual(cgx.handle_count(), before)
 
 
 if __name__ == "__main__":

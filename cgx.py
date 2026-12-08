@@ -194,6 +194,14 @@ class _CgxValueFieldGetResult(ctypes.Structure):
   ]
 
 
+class _CgxValueSliceElementsResult(ctypes.Structure):
+  _fields_ = [
+      ("elements", ctypes.POINTER(_CgxHandle)),
+      ("num_elements", ctypes.c_uint32),
+      ("error", _CgxHandle),
+  ]
+
+
 class _CgxShapeAxesResult(ctypes.Structure):
   _fields_ = [
       ("axis_lengths", ctypes.POINTER(ctypes.c_int64)),
@@ -419,6 +427,14 @@ _c_lib.cgx_value_field_set.restype = _CgxHandle
 
 _c_lib.cgx_value_field_get.argtypes = [_CgxHandle, ctypes.c_char_p]
 _c_lib.cgx_value_field_get.restype = _CgxValueFieldGetResult
+
+_c_lib.cgx_value_slice_elements.argtypes = [_CgxHandle]
+_c_lib.cgx_value_slice_elements.restype = _CgxValueSliceElementsResult
+
+_c_lib.cgx_free_value_slice_elements_result.argtypes = [
+    ctypes.POINTER(_CgxValueSliceElementsResult)
+]
+_c_lib.cgx_free_value_slice_elements_result.restype = None
 
 _c_lib.cgx_value_get_type.argtypes = [_CgxHandle, _CgxHandle]
 _c_lib.cgx_value_get_type.restype = _CgxHandle
@@ -939,6 +955,14 @@ class Value(Handle):
         )
     )
 
+  def slice_elements(self) -> list[Value]:
+    """Returns the elements of a GX slice value."""
+    res = _check_result(_c_lib.cgx_value_slice_elements(self._handle))
+    try:
+      return [Value(res.elements[i]) for i in range(res.num_elements)]
+    finally:
+      _c_lib.cgx_free_value_slice_elements_result(ctypes.byref(res))
+
   def is_pyobject(self) -> bool:
     """Returns whether this GX value wraps a Python object."""
     return _c_lib.pygx_is_py_object(self._handle)
@@ -1155,7 +1179,7 @@ class Uint64(_Numerical):
 
 def python_value_from_gx_value(
     device: Device | None, package: Package | None, val: Value
-) -> _Numerical | Interface | str | Value:
+) -> _Numerical | Interface | str | list[Any] | Value:
   """Convert a GX value to a python value."""
   if val.is_pyobject():
     return val.unwrap_pyobject()
@@ -1186,6 +1210,11 @@ def python_value_from_gx_value(
       return Uint64(val)
     case Kind.CGX_STRING:
       return str(val)
+    case Kind.CGX_SLICE:
+      return [
+          python_value_from_gx_value(device, package, el)
+          for el in val.slice_elements()
+      ]
   return val
 
 
