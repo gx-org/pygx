@@ -299,6 +299,33 @@ func (f *Function) Rsqrt(x compute.Value) (compute.Value, error) {
 	return unaryOp("rsqrt", x)
 }
 
+// signUnsigned returns 1 for non-zero unsigned integer elements and 0 for 0.
+// TensorFlow's Sign OpDef omits unsigned integer types, whereas XLA and the Go
+// backend support them.
+func (f *Function) signUnsigned(x compute.Value, dtype dtypes.DType) (compute.Value, error) {
+	zero, err := f.Constant(dtypes.MakeAnySlice(dtype, 1))
+	if err != nil {
+		return nil, err
+	}
+	nonZero, err := f.NotEqual(x, zero)
+	if err != nil {
+		return nil, err
+	}
+	return f.ConvertDType(nonZero, dtype)
+}
+
+// Sign returns element-wise +1, +/-0 or -1 depending on the sign of x. It returns NaN if the input is NaN.
+func (f *Function) Sign(x compute.Value) (compute.Value, error) {
+	shape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	if shape.DType.IsUnsigned() {
+		return f.signUnsigned(x, shape.DType)
+	}
+	return unaryOp("sign", x)
+}
+
 // Sin returns the Op that represents the output of the corresponding operation.
 func (f *Function) Sin(x compute.Value) (compute.Value, error) {
 	return unaryOp("sin", x)
