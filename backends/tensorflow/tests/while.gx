@@ -1,0 +1,121 @@
+package gxtftests
+
+import "control"
+
+type whileCountState struct {
+	count, limit int32
+}
+
+// WhilePowState holds the loop counter, bound, and accumulated power.
+type WhilePowState struct {
+	Count, Limit, Out int32
+}
+
+type whileArrayState struct {
+	step int32
+	acc  [2]float32
+}
+
+type whileOuterState struct {
+	index, acc int32
+}
+
+type whileInnerState struct {
+	index, row, acc int32
+}
+
+// WhileConstCount mirrors TestWhile in
+// third_party/gxlang/gx/build/builder/testdata/control/control.gx.
+func WhileConstCount() int32 {
+	res := control.While(
+		whileCountState{count: 0, limit: 10},
+		func(s whileCountState) bool { return s.count != s.limit },
+		func(s whileCountState) whileCountState {
+			return whileCountState{count: s.count + 1, limit: s.limit}
+		})
+	return res.count
+}
+
+// WhileConstPow mirrors TestWhile2 in
+// third_party/gxlang/gx/build/builder/testdata/control/control.gx.
+func WhileConstPow() WhilePowState {
+	return control.While(
+		WhilePowState{Count: 0, Limit: 10, Out: 1},
+		func(s WhilePowState) bool { return s.Count != s.Limit },
+		func(s WhilePowState) WhilePowState {
+			return WhilePowState{Count: s.Count + 1, Limit: s.Limit, Out: 2 * s.Out}
+		})
+}
+
+// WhileConstArray runs a constant-bound loop over a runtime array.
+func WhileConstArray(x [2]float32) [2]float32 {
+	res := control.While(
+		whileArrayState{step: 0, acc: x},
+		func(s whileArrayState) bool { return s.step < 3 },
+		func(s whileArrayState) whileArrayState {
+			return whileArrayState{step: s.step + 1, acc: s.acc * 2}
+		})
+	return res.acc
+}
+
+// WhileCount increments start while it is less than limit.
+func WhileCount(start, limit int32) int32 {
+	return control.While(
+		start,
+		func(s int32) bool { return s < limit },
+		func(s int32) int32 { return s + 1 },
+	)
+}
+
+// WhilePow doubles out limit times starting from a constant count of 0.
+func WhilePow(limit, initOut int32) WhilePowState {
+	return control.While(
+		WhilePowState{Count: 0, Limit: limit, Out: initOut},
+		func(s WhilePowState) bool { return s.Count < s.Limit },
+		func(s WhilePowState) WhilePowState {
+			return WhilePowState{Count: s.Count + 1, Limit: s.Limit, Out: 2 * s.Out}
+		})
+}
+
+// WhileArrayAccum adds delta to acc for steps iterations.
+func WhileArrayAccum(acc, delta [2]float32, steps int32) [2]float32 {
+	res := control.While(
+		whileArrayState{step: 0, acc: acc},
+		func(s whileArrayState) bool { return s.step < steps },
+		func(s whileArrayState) whileArrayState {
+			return whileArrayState{step: s.step + 1, acc: s.acc + delta}
+		})
+	return res.acc
+}
+
+// WhileNested runs nested control.While loops with captured runtime limits.
+func WhileNested(outerLimit, innerLimit int32) int32 {
+	res := control.While(
+		whileOuterState{index: 0, acc: 0},
+		func(outer whileOuterState) bool { return outer.index < outerLimit },
+		func(outer whileOuterState) whileOuterState {
+			inner := control.While(
+				whileInnerState{index: 0, row: outer.index, acc: outer.acc},
+				func(state whileInnerState) bool { return state.index < innerLimit },
+				func(state whileInnerState) whileInnerState {
+					return whileInnerState{
+						index: state.index + 1,
+						row:   state.row,
+						acc:   state.acc + state.row*10 + state.index + 1,
+					}
+				},
+			)
+			return whileOuterState{index: outer.index + 1, acc: inner.acc}
+		},
+	)
+	return res.acc
+}
+
+// WhilePassThroughCond passes cond directly to control.While.
+func WhilePassThroughCond(cond bool) bool {
+	return control.While(
+		cond,
+		func(c bool) bool { return c },
+		func(c bool) bool { return false },
+	)
+}
