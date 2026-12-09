@@ -1023,6 +1023,19 @@ func (f *Function) ReduceMin(x compute.Value, axes ...int) (compute.Value, error
 	return pyelts.NewE(tfmath.Mod().CallS("reduce_min", xEl.Obj, axes))
 }
 
+// ReduceProduct reduces x over the axes selected, taking the product of the slices reduced.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceProduct(x compute.Value, axes ...int) (compute.Value, error) {
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	if len(axes) == 0 {
+		return pyelts.NewE(tfmath.Mod().CallS("reduce_prod", xEl.Obj))
+	}
+	return pyelts.NewE(tfmath.Mod().CallS("reduce_prod", xEl.Obj, axes))
+}
+
 const einsumLabels = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func dotGeneralEquation(
