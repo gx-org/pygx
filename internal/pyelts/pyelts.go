@@ -476,7 +476,7 @@ func (el *Element) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.N
 }
 
 // SliceArray returns the element of el on the first axis at the given index.
-func (el *Element) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+func (el *Element) SliceArray(_ *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	if constantIndex, ok := index.(engine.ConstantElement); ok {
 		return el.sliceArrayFromConstant(constantIndex, typ)
 	}
