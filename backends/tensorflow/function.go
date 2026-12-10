@@ -363,6 +363,26 @@ func (f *Function) Min(lhs compute.Value, rhs compute.Value) (compute.Value, err
 	return binaryMathOp("minimum", lhs, rhs)
 }
 
+// Pow returns the Op that represents the output of the corresponding operation.
+func (f *Function) Pow(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
+	lhsShape, err := f.bld.OpShape(lhs)
+	if err != nil {
+		return nil, err
+	}
+	rhsShape, err := f.bld.OpShape(rhs)
+	if err != nil {
+		return nil, err
+	}
+	if lhsShape.DType != rhsShape.DType {
+		return nil, errors.Errorf("Pow: mismatched input dtypes %s and %s", lhsShape.DType, rhsShape.DType)
+	}
+	if !lhsShape.DType.IsFloat() {
+		// TODO(b/592508094): Support signed and unsigned integer Pow.
+		return nil, errors.Wrapf(compute.ErrNotImplemented, "Pow: dtype %s not implemented for builder %T", lhsShape.DType, f.bld)
+	}
+	return binaryMathOp("pow", lhs, rhs)
+}
+
 // Equal performs element-wise equality check, returns boolean results with the same dimensions as input.
 func (f *Function) Equal(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
 	return binaryMathOp("equal", lhs, rhs)
