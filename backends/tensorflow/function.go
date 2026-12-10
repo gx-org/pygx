@@ -1056,6 +1056,107 @@ func (f *Function) ReduceProduct(x compute.Value, axes ...int) (compute.Value, e
 	return pyelts.NewE(tfmath.Mod().CallS("reduce_prod", xEl.Obj, axes))
 }
 
+func argMinMaxTFIndexDType(outputDType dtypes.DType) (dtypes.DType, error) {
+	if !outputDType.IsInt() {
+		return dtypes.InvalidDType, errors.Errorf("ArgMinMax: outputDType must be an integer type, got %s", outputDType)
+	}
+	if outputDType == dtypes.Int32 {
+		return dtypes.Int32, nil
+	}
+	// TensorFlow's ArgMin/ArgMax OpDef accepts int32/int64 (not uint32/uint64);
+	// compute with int64 and cast unsigned targets afterward.
+	if _, err := tfDType(outputDType); err != nil {
+		return dtypes.InvalidDType, err
+	}
+	return dtypes.Int64, nil
+}
+
+func validateArgMinMax(xShape shapes.Shape, axis int, outputDType dtypes.DType) (dtypes.DType, error) {
+	if !xShape.DType.IsFloat() && !xShape.DType.IsInt() {
+		return dtypes.InvalidDType, errors.Errorf("ArgMinMax: operand dtype must be floating-point or integer, got %s", xShape.DType)
+	}
+	if xShape.IsScalar() {
+		return dtypes.InvalidDType, errors.Errorf("ArgMinMax: requires a non-scalar operand, got %s", xShape)
+	}
+	if axis < 0 || axis >= xShape.Rank() {
+		return dtypes.InvalidDType, errors.Errorf("ArgMinMax: axis %d out of range for operand %s", axis, xShape)
+	}
+	return argMinMaxTFIndexDType(outputDType)
+}
+
+// argMinMaxSelectNaN overrides indexObj with the index of the first NaN along
+// axis for slices containing NaN, matching compute.StandardOps.ArgMinMax
+// (TensorFlow's Eigen and XLA kernels do not consistently select NaNs).
+func argMinMaxSelectNaN(xObj, indexObj *gopy.Object, axis int, tfIndexType *gopy.Object) (*gopy.Object, error) {
+	isNaN, err := tfmath.Mod().CallS("is_nan", xObj)
+	if err != nil {
+		return nil, err
+	}
+	anyNaN, err := tfmath.Mod().CallS("reduce_any", isNaN, axis)
+	if err != nil {
+		return nil, err
+	}
+	int32Type, err := tfDType(dtypes.Int32)
+	if err != nil {
+		return nil, err
+	}
+	isNaNInt, err := tf.Mod().CallS("cast", isNaN, int32Type)
+	if err != nil {
+		return nil, err
+	}
+	nanIndex, err := tfmath.Mod().CallSKwargs("argmax", map[string]any{
+		"axis":        axis,
+		"output_type": tfIndexType,
+	}, isNaNInt)
+	if err != nil {
+		return nil, err
+	}
+	return tf.Mod().CallS("where", anyNaN, nanIndex, indexObj)
+}
+
+// ArgMinMax calculates the "argmin" or "argmax" across an axis of x, returning
+// indices with outputDType.
+func (f *Function) ArgMinMax(x compute.Value, axis int, outputDType dtypes.DType, isMin bool) (compute.Value, error) {
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	tfIndexDType, err := validateArgMinMax(xShape, axis, outputDType)
+	if err != nil {
+		return nil, err
+	}
+	tfIndexType, err := tfDType(tfIndexDType)
+	if err != nil {
+		return nil, err
+	}
+	opName := "argmax"
+	if isMin {
+		opName = "argmin"
+	}
+	indexObj, err := tfmath.Mod().CallSKwargs(opName, map[string]any{
+		"axis":        axis,
+		"output_type": tfIndexType,
+	}, xEl.Obj)
+	if err != nil {
+		return nil, err
+	}
+	if xShape.DType.IsFloat() {
+		indexObj, err = argMinMaxSelectNaN(xEl.Obj, indexObj, axis, tfIndexType)
+		if err != nil {
+			return nil, err
+		}
+	}
+	result := compute.Value(pyelts.New(indexObj))
+	if outputDType != tfIndexDType {
+		return f.ConvertDType(result, outputDType)
+	}
+	return result, nil
+}
+
 const einsumLabels = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func dotGeneralEquation(

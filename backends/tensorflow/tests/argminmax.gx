@@ -1,0 +1,129 @@
+package gxtftests
+
+import (
+	"dtype"
+	"num"
+	"rand"
+)
+
+func ArgMax1DFloat32[N int](x [N]float32) int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin1DFloat32[N int](x [N]float32) int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMax2DAxis0Float32[M, N int](x [M][N]float32) [N]int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin2DAxis0Float32[M, N int](x [M][N]float32) [N]int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMax2DAxis1Float32[M, N int](x [M][N]float32) [M]int {
+	return num.ArgMax[1](x)
+}
+
+func ArgMin2DAxis1Float32[M, N int](x [M][N]float32) [M]int {
+	return num.ArgMin[1](x)
+}
+
+func ArgMax3DAxis1Float32[A, B, C int](x [A][B][C]float32) [A][C]int {
+	return num.ArgMax[1](x)
+}
+
+func ArgMin3DAxis2Float32[A, B, C int](x [A][B][C]float32) [A][B]int {
+	return num.ArgMin[2](x)
+}
+
+func ArgMax1DFloat64[N int](x [N]float64) int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin1DFloat64[N int](x [N]float64) int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMax1DBFloat16[N int](x [N]bfloat16) int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin1DBFloat16[N int](x [N]bfloat16) int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMax2DAxis0Int32[M, N int](x [M][N]int32) [N]int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin2DAxis1Int64[M, N int](x [M][N]int64) [M]int {
+	return num.ArgMin[1](x)
+}
+
+func ArgMax1DUint32[N int](x [N]uint32) int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin1DUint32[N int](x [N]uint32) int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMax1DUint64[N int](x [N]uint64) int {
+	return num.ArgMax[0](x)
+}
+
+func ArgMin1DUint64[N int](x [N]uint64) int {
+	return num.ArgMin[0](x)
+}
+
+func ArgMaxOutAxis0Int32[M, N int](x [M][N]float32) [N]int32 {
+	return num.ArgMaxOut[0, int32](x)
+}
+
+func ArgMinOutAxis1Int32[M, N int](x [M][N]int32) [M]int32 {
+	return num.ArgMinOut[1, int32](x)
+}
+
+func ArgMaxOutAxis1Int64[M, N int](x [M][N]float32) [M]int64 {
+	return num.ArgMaxOut[1, int64](x)
+}
+
+func ArgMinOutAxis0Int64[M, N int](x [M][N]float32) [N]int64 {
+	return num.ArgMinOut[0, int64](x)
+}
+
+func ArgMaxOutAxis0Uint32[M, N int](x [M][N]float32) [N]uint32 {
+	return num.ArgMaxOut[0, uint32](x)
+}
+
+func ArgMinOutAxis1Uint32[M, N int](x [M][N]float32) [M]uint32 {
+	return num.ArgMinOut[1, uint32](x)
+}
+
+func ArgMaxOutAxis0Uint64[M, N int](x [M][N]float32) [N]uint64 {
+	return num.ArgMaxOut[0, uint64](x)
+}
+
+func ArgMinOutAxis1Uint64[M, N int](x [M][N]float32) [M]uint64 {
+	return num.ArgMinOut[1, uint64](x)
+}
+
+func ArgMaxOutGenericInt32[N int](x [N]float32) int32 {
+	return argMaxOutHelper[int32](x)
+}
+
+func ArgMaxOutGenericUint64[N int](x [N]float32) uint64 {
+	return argMaxOutHelper[uint64](x)
+}
+
+func argMaxOutHelper[Output dtype.Ints, T dtype.Nums, N int](x [N]T) Output {
+	return num.ArgMaxOut[0, Output](x)
+}
+
+func RandArgMax() [3]int {
+	rnd := rand.New(rand.NewSource(0))
+	_, samples := rnd.Float32[[]int{3, 2}]()
+	return num.ArgMax[1](([3][2]float32)(samples))
+}
