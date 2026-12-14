@@ -83,7 +83,7 @@ func evalIntSlice(t *testing.T, fnName string) []int {
 	if err != nil {
 		t.Fatalf("Device(0) failed: %v", err)
 	}
-	outs, err := eagereval.Run(dev, fn, nil, nil, nil)
+	outs, err := eagereval.Run(dev, fn, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("eagereval.Run(%s) failed: %v", fnName, err)
 	}
