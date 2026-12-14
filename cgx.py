@@ -116,6 +116,13 @@ class _CgxFunctionFindResult(ctypes.Structure):
   ]
 
 
+class _CgxFunctionSpecResult(ctypes.Structure):
+  _fields_ = [
+      ("function", _CgxHandle),
+      ("error", _CgxHandle),
+  ]
+
+
 class _CgxFunctionRunResult(ctypes.Structure):
   _fields_ = [
       ("values", ctypes.POINTER(_CgxHandle)),
@@ -322,6 +329,13 @@ _c_lib.cgx_function_has.restype = ctypes.c_bool
 
 _c_lib.cgx_function_find.argtypes = [_CgxHandle, ctypes.c_char_p]
 _c_lib.cgx_function_find.restype = _CgxFunctionFindResult
+
+_c_lib.cgx_function_spec.argtypes = [
+    _CgxHandle,
+    ctypes.c_int,
+    ctypes.POINTER(_CgxHandle),
+]
+_c_lib.cgx_function_spec.restype = _CgxFunctionSpecResult
 
 _c_lib.cgx_function_run.argtypes = [
     _CgxHandle,
@@ -675,6 +689,31 @@ class Function(Handle):
   ) -> FunctionResult:
     """Runs the function or method with the given receiver and arguments."""
     return self._run(receiver.handle, args)
+
+  def spec(self, *gen_args: Value) -> Function:
+    """Returns the function with the values of its next generic parameters set.
+
+    The function is not modified so that it can be specialised with other
+    values.
+
+    Args:
+      *gen_args: values of the next generic parameters of the function, in
+        order.
+
+    Returns:
+      The specialised function, run with the values of its remaining generic
+      parameters followed by the values of its parameters.
+    """
+    num_gen_args = len(gen_args)
+    c_gen_args = (
+        (_CgxHandle * num_gen_args)(*(a.handle for a in gen_args))
+        if num_gen_args
+        else None
+    )
+    res = _check_result(
+        _c_lib.cgx_function_spec(self._handle, num_gen_args, c_gen_args)
+    )
+    return Function(res.function)
 
   def signature(self) -> FunctionSignature:
     """Returns the signature of the function."""

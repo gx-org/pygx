@@ -90,6 +90,12 @@ class PygxTest(googletest.TestCase):
     device_value = self._params.AddInt(100, 200)
     self.assertEqual(300, device_value.to_host())
 
+  def testWrongNumberOfArgs(self):
+    with self.assertRaisesRegex(
+        TypeError, "got 1 arguments but AddInt want 2 arguments"
+    ):
+      self._params.AddInt(100)
+
   def testPassFloat32Arrays(self):
     self._params.Size.set(3)
     device_value = self._params.AddFloat32s(
@@ -131,6 +137,29 @@ class PygxTest(googletest.TestCase):
     np.testing.assert_equal(
         a.to_host(), np.array([[0, 0, 0], [0, 0, 0]], dtype=np.float32)
     )
+
+  def testGenericSpec(self):
+    cst_vec = self._generic.CstVecF32.spec(3)
+    np.testing.assert_equal(
+        cst_vec(2).to_host(), np.array([2, 2, 2], dtype=np.float32)
+    )
+
+  def testGenericSpec_MultipleArgs(self):
+    x = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    identity = self._generic.IdentityArray2DF32.spec(2, 3)
+    np.testing.assert_equal(identity(x).to_host(), x)
+
+  def testGenericSpec_RemainingGenericArgs(self):
+    # The values of the generic parameters not set by spec are passed first.
+    x = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    identity_rows = self._generic.IdentityArray2DF32.spec(2)
+    np.testing.assert_equal(identity_rows(3, x).to_host(), x)
+
+  def testGenericSpec_TooManyArgs(self):
+    with self.assertRaisesRegex(
+        RuntimeError, "all their values have already been set"
+    ):
+      self._generic.CstVecF32.spec(3, 4)
 
   def testReturnSlices(self):
     self.assertEqual(self._structs.EmptySlice(), [])

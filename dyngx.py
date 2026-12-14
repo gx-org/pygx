@@ -98,7 +98,7 @@ class Package:
     for func in pkg.list_functions():
       name = func.name()
       dynfunc = self.__names_to_ir.get(name, None)
-      names_to_ir[name] = dynfunc if dynfunc else Function(self, func)
+      names_to_ir[name] = dynfunc if dynfunc else Function(self, name)
 
     for iface in pkg.list_interfaces():
       name = iface.name()
@@ -178,7 +178,7 @@ def _process_args(device: cgx.Device, func: cgx.Function, args):
   """Transforms python arguments into GX arguments."""
   if len(args) != func.num_params():
     raise TypeError(
-        f"got {len(args)} arguments but {func.name} want"
+        f"got {len(args)} arguments but {func.name()} want"
         f" {func.num_params()} arguments"
     )
   largs = []
@@ -200,34 +200,72 @@ def _process_return_values(device: cgx.Device, pkg: cgx.Package, values):
 class Function:
   """GX Function."""
 
-  def __init__(self, pkg: Package, func: cgx.Function):
+  def __init__(self, pkg: Package, name: str):
     self.__pkg = pkg
-    self.__name = func.name()
+    self.__name = name
 
-  def __no_cache_build(self):
+  def _no_cache_build(self) -> tuple[cgx.Package, cgx.Function]:
     pkg = self.__pkg.build()
     return pkg, pkg.find_function(self.__name)
 
-  def __build(self) -> tuple[cgx.Package, cgx.Function]:
-    return self.__pkg.cache.get(self.__no_cache_build)
+  def build(self) -> tuple[cgx.Package, cgx.Function]:
+    return self.__pkg.cache.get(self._no_cache_build)
 
   def __call__(self, *args):
     if super_hot:
       clear_all_cache()
-    pkg, func = self.__build()
+    pkg, func = self.build()
     gx_args = _process_args(self.__pkg.device, func, args)
     gx_ret_values = func.run(gx_args).return_values()
     return _process_return_values(self.__pkg.device, pkg, gx_ret_values)
 
   def __str__(self):
-    _, func = self.__build()
+    _, func = self.build()
     return str(func)
+
+  def spec(self, *args) -> Function:
+    """Returns the function with the values of its next generic parameters set.
+
+    Each argument sets the value of the next generic parameter not set yet:
+    fn.spec(a, b) is equivalent to fn.spec(a).spec(b).
+
+    Args:
+      *args: values of the next generic parameters of the function.
+
+    Returns:
+      The specialised function, called with the values of its remaining generic
+      parameters followed by the values of its parameters.
+    """
+    if not args:
+      return self
+    func = _SpecFunction(self, args)
+    # Report invalid values when spec is called, not when func is called.
+    func.build()
+    return func
 
   def pkg(self) -> Package:
     return self.__pkg
 
   def name(self) -> str:
     return self.__name
+
+
+class _SpecFunction(Function):
+  """GX function with the values of its next generic parameters set."""
+
+  def __init__(self, func: Function, gen_args):
+    super().__init__(func.pkg(), func.name())
+    self.__func = func
+    self.__gen_args = gen_args
+
+  def _no_cache_build(self) -> tuple[cgx.Package, cgx.Function]:
+    pkg, func = self.__func.build()
+    # The next generic parameters not set yet are the first parameters of func.
+    gen_values = [
+        cgx.value_from_pyobj(self.pkg().device, arg, func.param_dtype(i))
+        for i, arg in enumerate(self.__gen_args)
+    ]
+    return pkg, func.spec(*gen_values)
 
 
 class Method:
