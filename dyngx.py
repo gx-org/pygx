@@ -197,6 +197,24 @@ def _process_return_values(device: cgx.Device, pkg: cgx.Package, values):
   return vals if len(vals) > 1 else vals[0]
 
 
+def _prepare_call(device: cgx.Device, func: cgx.Function, args):
+  """Returns the function to run with args and the GX values of args.
+
+  If args only contains the values of the parameters of the function, the values
+  of the generic parameters not set yet are inferred from args.
+  """
+  num_params = func.num_params()
+  num_gen_params = num_params - len(func.signature().parameters())
+  if num_gen_params == 0 or len(args) != num_params - num_gen_params:
+    return func, _process_args(device, func, args)
+  # The generic parameters not set yet are the first parameters of func.
+  gx_args = [
+      cgx.value_from_pyobj(device, arg, func.param_dtype(num_gen_params + i))
+      for i, arg in enumerate(args)
+  ]
+  return func.infer(gx_args), gx_args
+
+
 class Function:
   """GX Function."""
 
@@ -215,7 +233,7 @@ class Function:
     if super_hot:
       clear_all_cache()
     pkg, func = self.build()
-    gx_args = _process_args(self.__pkg.device, func, args)
+    func, gx_args = _prepare_call(self.__pkg.device, func, args)
     gx_ret_values = func.run(gx_args).return_values()
     return _process_return_values(self.__pkg.device, pkg, gx_ret_values)
 
@@ -233,8 +251,8 @@ class Function:
       *args: values of the next generic parameters of the function.
 
     Returns:
-      The specialised function, called with the values of its remaining generic
-      parameters followed by the values of its parameters.
+      The specialised function. The values of its remaining generic parameters
+      are passed before the values of its parameters or inferred from them.
     """
     if not args:
       return self

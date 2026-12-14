@@ -123,6 +123,13 @@ class _CgxFunctionSpecResult(ctypes.Structure):
   ]
 
 
+class _CgxFunctionInferResult(ctypes.Structure):
+  _fields_ = [
+      ("function", _CgxHandle),
+      ("error", _CgxHandle),
+  ]
+
+
 class _CgxFunctionRunResult(ctypes.Structure):
   _fields_ = [
       ("values", ctypes.POINTER(_CgxHandle)),
@@ -336,6 +343,13 @@ _c_lib.cgx_function_spec.argtypes = [
     ctypes.POINTER(_CgxHandle),
 ]
 _c_lib.cgx_function_spec.restype = _CgxFunctionSpecResult
+
+_c_lib.cgx_function_infer.argtypes = [
+    _CgxHandle,
+    ctypes.c_int,
+    ctypes.POINTER(_CgxHandle),
+]
+_c_lib.cgx_function_infer.restype = _CgxFunctionInferResult
 
 _c_lib.cgx_function_run.argtypes = [
     _CgxHandle,
@@ -712,6 +726,27 @@ class Function(Handle):
     )
     res = _check_result(
         _c_lib.cgx_function_spec(self._handle, num_gen_args, c_gen_args)
+    )
+    return Function(res.function)
+
+  def infer(self, args: Sequence[Value]) -> Function:
+    """Returns the function with its generic parameters inferred from args.
+
+    The values of the generic parameters not set by spec are inferred from the
+    values of the arguments. The function is not modified.
+
+    Args:
+      args: values of the parameters of the function.
+
+    Returns:
+      The specialised function, run with the values of its parameters.
+    """
+    num_args = len(args)
+    c_args = (
+        (_CgxHandle * num_args)(*(a.handle for a in args)) if num_args else None
+    )
+    res = _check_result(
+        _c_lib.cgx_function_infer(self._handle, num_args, c_args)
     )
     return Function(res.function)
 

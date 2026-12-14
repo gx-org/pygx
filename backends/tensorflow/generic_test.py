@@ -17,7 +17,7 @@
 Ported from third_party/gxlang/gx/golang/tests/genericstest/genericstest.go.
 
 Generic parameters that cannot be inferred from the arguments are set with
-spec. The values of the other generic parameters are passed before the
+spec. The values of the other generic parameters are inferred from the
 arguments.
 """
 
@@ -96,28 +96,38 @@ class TfGenericTest(tf.test.TestCase):
     """Tests a function with array parameters with a generic axis length."""
     x = tf.constant([1.0, 2.0, 3.0])
     for c in (2.0, -1.0):
-      vec = self._generics.AddVecF32(3, x, tf.constant([c, c, c]))
+      vec = self._generics.AddVecF32(x, tf.constant([c, c, c]))
       self.assertAllClose(vec, [1 + c, 2 + c, 3 + c])
 
   def test_add_array_f32(self):
     """Tests a function with array parameters with a generic shape."""
     x = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
     for c in (2.0, -1.0):
-      array = self._generics.AddArrayF32([2, 3], x, tf.fill([2, 3], c))
+      array = self._generics.AddArrayF32(x, tf.fill([2, 3], c))
       self.assertAllClose(array, x + c)
 
   def test_add_st_vecs(self):
     """Tests a function with structure parameters with a generic axis length."""
-    x = self._generics.NewStVec(3, tf.constant([1.0, 2.0, 3.0]))
+    x = self._generics.NewStVec(tf.constant([1.0, 2.0, 3.0]))
     for c in (2.0, -1.0):
-      y = self._generics.NewStVec(3, tf.constant([c, c, c]))
-      vec = self._generics.AddStVecs(3, x, y)
+      y = self._generics.NewStVec(tf.constant([c, c, c]))
+      vec = self._generics.AddStVecs(x, y)
       self.assertAllClose(vec.Val, [1 + c, 2 + c, 3 + c])
 
   def test_identity_array_2d_f32(self):
     """Tests a function returning its argument of generic axis lengths."""
     x = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    array = self._generics.IdentityArray2DF32(2, 3, x)
+    array = self._generics.IdentityArray2DF32(x)
+    self.assertAllEqual(array, x)
+
+  def test_identity_array_2d_f32_spec(self):
+    """Tests a function with its first generic parameter set with spec.
+
+    The value of its second generic parameter is inferred from the argument.
+    """
+    x = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    identity_rows = self._generics.IdentityArray2DF32.spec(2)
+    array = identity_rows(x)
     self.assertAllEqual(array, x)
 
 

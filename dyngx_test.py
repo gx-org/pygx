@@ -161,6 +161,19 @@ class PygxTest(googletest.TestCase):
     ):
       self._generic.CstVecF32.spec(3, 4)
 
+  def testGenericInfer(self):
+    x = np.array([1, 2, 3], dtype=np.float32)
+    y = np.array([2, 2, 2], dtype=np.float32)
+    vec = self._generic.AddVecF32(x, y)
+    np.testing.assert_equal(
+        vec.to_host(), np.array([3, 4, 5], dtype=np.float32)
+    )
+
+  def testGenericInfer_AfterSpec(self):
+    x = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    identity_rows = self._generic.IdentityArray2DF32.spec(2)
+    np.testing.assert_equal(identity_rows(x).to_host(), x)
+
   def testReturnSlices(self):
     self.assertEqual(self._structs.EmptySlice(), [])
 
