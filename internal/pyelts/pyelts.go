@@ -299,7 +299,7 @@ func toObjects[T ir.Element](env *engine.Env, args []T) ([]any, error) {
 }
 
 // Call the element as a function.
-func (el *Element) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func (el *Element) Call(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("%s: %w", call.SourceString(env.File()), err)

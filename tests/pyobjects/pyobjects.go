@@ -37,7 +37,7 @@ func buildPkg(bld importers.Builder) (importers.Package, error) {
 	}.Build(pkgBuilder)
 }
 
-func setValue(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func setValue(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	pyel, err := pyelts.CastFrom(args[0])
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func setValue(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, 
 	return nil, err
 }
 
-func callWithEmptyBytes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func callWithEmptyBytes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	pyel, err := pyelts.CastFrom(args[0])
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func callWithEmptyBytes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element,
 	return nil, err
 }
 
-func callWithNilBytes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func callWithNilBytes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	pyel, err := pyelts.CastFrom(args[0])
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func callWithNilBytes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, g
 	return nil, err
 }
 
-func callWithMap(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func callWithMap(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	fn, err := pyelts.CastFrom(args[0])
 	if err != nil {
 		return nil, err
