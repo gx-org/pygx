@@ -56,14 +56,11 @@ class TfExpm1Test(tf.test.TestCase):
     gxtf.verbose_error(True)
 
   def _run_modes(self, gx_function, tensor: tf.Tensor) -> list[tf.Tensor]:
-    def call_gx(inputs):
-      return gx_function(tf.shape(inputs), inputs)
-
     results = []
     for runner in (
-        call_gx,
-        tf.function(call_gx),
-        tf.function(call_gx, jit_compile=True),
+        gx_function,
+        tf.function(gx_function),
+        tf.function(gx_function, jit_compile=True),
     ):
       result = runner(tensor)
       self.assertEqual(result.dtype, tensor.dtype)
@@ -130,7 +127,7 @@ class TfExpm1Test(tf.test.TestCase):
         def compute_gradient(tensor, gx_function=gx_function):
           with tf.GradientTape() as tape:
             tape.watch(tensor)
-            outputs = gx_function(tf.shape(tensor), tensor)
+            outputs = gx_function(tensor)
           return tape.gradient(outputs, tensor)
 
         for runner in (

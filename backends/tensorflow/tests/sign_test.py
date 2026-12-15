@@ -56,14 +56,11 @@ class TfSignTest(tf.test.TestCase):
     gxtf.verbose_error(True)
 
   def _run_modes(self, gx_function, tensor: tf.Tensor) -> list[tf.Tensor]:
-    def call_gx(inputs):
-      return gx_function(tf.shape(inputs), inputs)
-
     results = []
     for runner in (
-        call_gx,
-        tf.function(call_gx),
-        tf.function(call_gx, jit_compile=True),
+        gx_function,
+        tf.function(gx_function),
+        tf.function(gx_function, jit_compile=True),
     ):
       result = runner(tensor)
       self.assertEqual(result.dtype, tensor.dtype)
@@ -185,16 +182,12 @@ class TfSignTest(tf.test.TestCase):
             self.assertAllEqual(result, expected)
 
         input_signature = [tf.TensorSpec(shape=[None, 3], dtype=tf_dtype)]
-
-        def call_dynamic(inputs, gx_function=gx_function):
-          return gx_function(tf.shape(inputs), inputs)
-
         batch = tf.constant(values.reshape(2, 3), dtype=tf_dtype)
         expected_batch = (batch.numpy() > 0).astype(np_dtype)
         for runner in (
-            tf.function(call_dynamic, input_signature=input_signature),
+            tf.function(gx_function, input_signature=input_signature),
             tf.function(
-                call_dynamic, input_signature=input_signature, jit_compile=True
+                gx_function, input_signature=input_signature, jit_compile=True
             ),
         ):
           result = runner(batch)
@@ -219,7 +212,7 @@ class TfSignTest(tf.test.TestCase):
         def compute_gradient(tensor, gx_function=gx_function):
           with tf.GradientTape() as tape:
             tape.watch(tensor)
-            outputs = gx_function(tf.shape(tensor), tensor)
+            outputs = gx_function(tensor)
           return tape.gradient(outputs, tensor)
 
         for runner in (

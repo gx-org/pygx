@@ -32,7 +32,7 @@ class TfSigmoidTest(tf.test.TestCase):
     x = tf.constant(0.0)
     expected = 0.5
 
-    result = gxtftests.Sigmoid(tf.shape(x), x)
+    result = gxtftests.Sigmoid(x)
 
     self.assertAllClose(result, expected)
 
@@ -41,20 +41,18 @@ class TfSigmoidTest(tf.test.TestCase):
     x = tf.constant([0.0, 0.0])
     expected = [0.5, 0.5]
 
-    result = gxtftests.Sigmoid(tf.shape(x), x)
+    result = gxtftests.Sigmoid(x)
 
     self.assertAllClose(result, expected)
 
   def test_tf_sigmoid_in_tf_function(self):
     """Tests Sigmoid inside tf.function and XLA."""
-
-    def fn(logit):
-      return gxtftests.Sigmoid(tf.shape(logit), logit)
-
     x = tf.constant([-2.0, 0.0, 2.0])
     expected = tf.math.sigmoid(x)
-    self.assertAllClose(tf.function(fn)(x), expected)
-    self.assertAllClose(tf.function(fn, jit_compile=True)(x), expected)
+    self.assertAllClose(tf.function(gxtftests.Sigmoid)(x), expected)
+    self.assertAllClose(
+        tf.function(gxtftests.Sigmoid, jit_compile=True)(x), expected
+    )
 
   def test_tf_sigmoid_gradient(self):
     """Tests d/dlogit of Sigmoid with tf.GradientTape in eager, graph, and XLA modes."""
@@ -67,7 +65,7 @@ class TfSigmoidTest(tf.test.TestCase):
     def grad_fn(logit):
       with tf.GradientTape() as tape:
         tape.watch(logit)
-        y = gxtftests.Sigmoid(tf.shape(logit), logit)
+        y = gxtftests.Sigmoid(logit)
       return tape.gradient(y, logit)
 
     self.assertAllClose(grad_fn(x), expected_grad)

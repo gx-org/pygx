@@ -67,12 +67,11 @@ class TfRoundingTest(tf.test.TestCase):
     gxtf.verbose_error(True)
 
   def _run_modes(self, gx_func, tensor: tf.Tensor) -> list[tf.Tensor]:
-    call_gx = lambda inputs: gx_func(tf.shape(inputs), inputs)
     results = []
     for runner in (
-        call_gx,
-        tf.function(call_gx),
-        tf.function(call_gx, jit_compile=True),
+        gx_func,
+        tf.function(gx_func),
+        tf.function(gx_func, jit_compile=True),
     ):
       result = runner(tensor)
       self.assertEqual(result.dtype, tensor.dtype)

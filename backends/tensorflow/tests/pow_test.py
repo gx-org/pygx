@@ -129,11 +129,10 @@ class TfPowTest(tf.test.TestCase):
   def _run_modes(
       self, gx_function, base_tensor: tf.Tensor, exponent_tensor: tf.Tensor
   ) -> list[tf.Tensor]:
-    def call_gx(bases, exponents):
-      return gx_function(tf.shape(bases), bases, exponents)
-
     results = []
-    for result in self._evaluate_modes(call_gx, base_tensor, exponent_tensor):
+    for result in self._evaluate_modes(
+        gx_function, base_tensor, exponent_tensor
+    ):
       self.assertEqual(result.dtype, base_tensor.dtype)
       self.assertEqual(result.shape, base_tensor.shape)
       results.append(result)
@@ -203,18 +202,6 @@ class TfPowTest(tf.test.TestCase):
             tf.TensorSpec(shape=[None, 2], dtype=dtype),
             tf.TensorSpec(shape=[None, 2], dtype=dtype),
         ]
-
-        def call_dynamic(
-            dynamic_base_input,
-            dynamic_exponent_input,
-            gx_function=gx_function,
-        ):
-          return gx_function(
-              tf.shape(dynamic_base_input),
-              dynamic_base_input,
-              dynamic_exponent_input,
-          )
-
         dynamic_bases = tf.constant([[2.0, 3.0], [4.0, 0.5]], dtype=dtype)
         dynamic_exponents = tf.constant([[3.0, 2.0], [0.5, -1.0]], dtype=dtype)
         dynamic_expected = np.power(
@@ -222,9 +209,9 @@ class TfPowTest(tf.test.TestCase):
             tf.cast(dynamic_exponents, tf.float64).numpy(),
         )
         for runner in (
-            tf.function(call_dynamic, input_signature=input_signature),
+            tf.function(gx_function, input_signature=input_signature),
             tf.function(
-                call_dynamic, input_signature=input_signature, jit_compile=True
+                gx_function, input_signature=input_signature, jit_compile=True
             ),
         ):
           result = runner(dynamic_bases, dynamic_exponents)
@@ -241,25 +228,19 @@ class TfPowTest(tf.test.TestCase):
     float32_scalar = tf.constant(2.0, dtype=tf.float32)
     for operation, arguments, expected_dtype, expected_output in (
         (
-            lambda array, scalar: gxtftests.PowArrayScalarFloat32(
-                tf.shape(array), array, scalar
-            ),
+            gxtftests.PowArrayScalarFloat32,
             (float32_array, float32_scalar),
             tf.float32,
             [[4.0, 9.0], [16.0, 25.0]],
         ),
         (
-            lambda scalar, array: gxtftests.PowScalarArrayFloat32(
-                tf.shape(array), scalar, array
-            ),
+            gxtftests.PowScalarArrayFloat32,
             (float32_scalar, float32_array),
             tf.float32,
             [[4.0, 8.0], [16.0, 32.0]],
         ),
         (
-            lambda array, scalar: gxtftests.PowArrayScalarFloat32(
-                tf.shape(array), array, scalar
-            ),
+            gxtftests.PowArrayScalarFloat32,
             (tf.zeros((2, 0, 5), dtype=tf.float32), float32_scalar),
             tf.float32,
             np.zeros((2, 0, 5), dtype=np.float32),
@@ -297,7 +278,7 @@ class TfPowTest(tf.test.TestCase):
           with tf.GradientTape() as tape:
             tape.watch([base_input, exponent_input])
             outputs = gx_function(
-                tf.shape(base_input), base_input, exponent_input
+                base_input, exponent_input
             )
           return tape.gradient(outputs, [base_input, exponent_input])
 

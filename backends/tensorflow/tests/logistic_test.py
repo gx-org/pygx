@@ -23,8 +23,11 @@ class TfLogisticTest(tf.test.TestCase):
     expected = (1.0 / (1.0 + np.exp(-x.astype(np.float64)))).astype(x.dtype)
     expected_grad = expected * (1.0 - expected)
 
-    fn = lambda a: gx_func(tf.shape(a), a)
-    for f in (fn, tf.function(fn), tf.function(fn, jit_compile=True)):
+    for f in (
+        gx_func,
+        tf.function(gx_func),
+        tf.function(gx_func, jit_compile=True),
+    ):
       with tf.GradientTape() as tape:
         tape.watch(x_tf)
         res = f(x_tf)
@@ -59,8 +62,12 @@ class TfLogisticTest(tf.test.TestCase):
   def test_logistic_bfloat16(self):
     x_tf = tf.constant([-1.0, 0.0, 1.0], dtype=tf.bfloat16)
     expected = tf.math.sigmoid(x_tf)
-    fn = lambda a: gxtftests.LogisticBFloat16(tf.shape(a), a)
-    for f in (fn, tf.function(fn), tf.function(fn, jit_compile=True)):
+    gx_func = gxtftests.LogisticBFloat16
+    for f in (
+        gx_func,
+        tf.function(gx_func),
+        tf.function(gx_func, jit_compile=True),
+    ):
       res = f(x_tf)
       self.assertEqual(res.dtype, tf.bfloat16)
       self.assertAllClose(res, expected)
