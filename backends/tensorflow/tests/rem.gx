@@ -1,6 +1,9 @@
 package gxtftests
 
-import "py"
+import (
+	"math"
+	"py"
+)
 
 func RemInt32[Shape []int](x, y [Shape...]int32) [Shape...]int32 {
 	return x % y
@@ -52,4 +55,28 @@ func DivRemInt32ByTwo(x int32) (int32, int32) {
 
 func RemObj(x, y py.Obj) py.Obj {
 	return x % y
+}
+
+func MathRemInt32[Shape []int](x, y [Shape...]int32) [Shape...]int32 {
+	return math.Rem(x, y)
+}
+
+func MathRemFloat32[Shape []int](x, y [Shape...]float32) [Shape...]float32 {
+	return math.Rem(x, y)
+}
+
+func MathRemBFloat16[Shape []int](x, y [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Rem(x, y)
+}
+
+func MathRemScalarArrayFloat32[Shape []int](s float32, y [Shape...]float32) [Shape...]float32 {
+	return math.Rem(s, y)
+}
+
+func MathRemTwoShapesFloat32[S1, S2 []int](x [S1...]float32, y [S2...]float32) [S1...]float32 {
+	return math.Rem(x, y)
+}
+
+func MathRemTwoShapesSecondFloat32[S1, S2 []int](x [S1...]float32, y [S2...]float32) [S2...]float32 {
+	return math.Rem(x, y)
 }

@@ -231,6 +231,74 @@ class TfRemTest(tf.test.TestCase):
           self.assertEqual(res.shape, (2, 3))
           self.assertAllEqual(tf.cast(res, tf.float64), want_bcast)
 
+  def test_math_rem_generic_and_separate_shapes(self):
+    """Tests math.Rem generic shapes, broadcasts, and rank-mismatch errors."""
+    scalar = tf.constant(7.5, dtype=tf.float32)
+    divisor = tf.constant(2.0, dtype=tf.float32)
+    vector_first = tf.constant([-7.5, 7.5, -0.75], dtype=tf.float32)
+    vector_second = tf.constant([2.0, -2.0, 0.5], dtype=tf.float32)
+    matrix_first = tf.constant([[-7.5, 7.5], [-6.0, 3.5]], tf.float32)
+    matrix_second = tf.constant([[2.0, -2.0], [3.0, 2.0]], tf.float32)
+    matrix_pair = (matrix_first, matrix_second)
+
+    def call_float_same_shape(first, second):
+      return gxtftests.MathRemFloat32(tf.shape(first), first, second)
+
+    def call_two_shapes(first, second):
+      return gxtftests.MathRemTwoShapesFloat32(
+          tf.shape(first), tf.shape(second), first, second)
+
+    def call_two_shapes_second(first, second):
+      return gxtftests.MathRemTwoShapesSecondFloat32(
+          tf.shape(first), tf.shape(second), first, second)
+
+    self._check_modes(
+        lambda first, second: gxtftests.MathRemInt32(
+            tf.shape(first), first, second),
+        (tf.constant([-7, 7, -6], tf.int32), tf.constant([2, -2, 3], tf.int32)),
+        np.array([-1, 1, 0], dtype=np.int32), tf.int32)
+    for first, second in (
+        (scalar, divisor), (vector_first, vector_second),
+        matrix_pair, (tf.zeros((2, 0, 3)), tf.zeros((2, 0, 3))),
+    ):
+      expected = np.fmod(first.numpy(), second.numpy())
+      for operation in (call_float_same_shape, call_two_shapes):
+        self._check_modes(operation, (first, second), expected, tf.float32)
+    for operation, first, second in (
+        (call_two_shapes_second, scalar, divisor),
+        (call_two_shapes, matrix_first, divisor),
+        (lambda scalar_value, array: gxtftests.MathRemScalarArrayFloat32(
+            tf.shape(array), scalar_value, array), scalar, matrix_second),
+        (call_two_shapes_second, scalar, matrix_second),
+    ):
+      self._check_modes(
+          operation, (first, second),
+          np.fmod(first.numpy(), second.numpy()), tf.float32)
+    expected_matrix = np.fmod(matrix_first.numpy(), matrix_second.numpy())
+    self._check_modes(
+        lambda first, second: gxtftests.MathRemBFloat16(
+            tf.shape(first), first, second),
+        tuple(tf.cast(tensor, tf.bfloat16) for tensor in matrix_pair),
+        expected_matrix.astype(tf.bfloat16.as_numpy_dtype), tf.bfloat16)
+    for operation, shapes, arguments in (
+        (call_two_shapes, ([None, 2], [None, 2]), matrix_pair),
+        (call_two_shapes_second, ((), [None, 2]), (scalar, matrix_second)),
+        (call_float_same_shape, ([None, None], [None, None]), matrix_pair),
+        (call_two_shapes, ([None, None], [None, None]), matrix_pair),
+    ):
+      signature = [tf.TensorSpec(shape, tf.float32) for shape in shapes]
+      expected = np.fmod(arguments[0].numpy(), arguments[1].numpy())
+      for jit_compile in (False, True):
+        compiled = tf.function(
+            operation, input_signature=signature, jit_compile=jit_compile)
+        self.assertAllEqual(compiled(*arguments), expected)
+    for runner in (call_two_shapes, tf.function(call_two_shapes)):
+      with self.assertRaisesRegex(
+          RuntimeError,
+          "cannot use array of shape rank 1 as scalar or array of shape rank 2",
+      ):
+        runner(vector_first[:2], matrix_second)
+
 
 if __name__ == "__main__":
   absltest.main()
