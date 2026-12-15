@@ -60,7 +60,7 @@ class TfAddTest(tf.test.TestCase):
     y = tf.constant([3.0, 4.0])
     expected = [4.0, 6.0]
 
-    result = gxtftests.AddFloat32(tf.shape(x), x, y)
+    result = gxtftests.AddFloat32(x, y)
 
     self.assertAllClose(result, expected)
 
@@ -69,7 +69,7 @@ class TfAddTest(tf.test.TestCase):
     x = tf.constant([1.0, 2.0])
     expected = [2.0, 3.0]
 
-    result = gxtftests.AddOneFloat32(tf.shape(x), x)
+    result = gxtftests.AddOneFloat32(x)
 
     self.assertAllClose(result, expected)
 
@@ -78,7 +78,7 @@ class TfAddTest(tf.test.TestCase):
     x = tf.constant([1.0, 2.0])
     expected = [2.0, 3.0]
 
-    result = gxtftests.AddFloat32One(tf.shape(x), x)
+    result = gxtftests.AddFloat32One(x)
 
     self.assertAllClose(result, expected)
 
@@ -88,7 +88,7 @@ class TfAddTest(tf.test.TestCase):
     y = tf.constant([3.0, 4.0])
     expected = [5.0, 7.0]
 
-    result = gxtftests.AddFloat32Expr(tf.shape(x), x, y)
+    result = gxtftests.AddFloat32Expr(x, y)
 
     self.assertAllClose(result, expected)
 
@@ -98,7 +98,7 @@ class TfAddTest(tf.test.TestCase):
     y = tf.constant([2.0, 4.0])
     expected = [3.0, 2.0]
 
-    result = gxtftests.DivFloat32(tf.shape(x), x, y)
+    result = gxtftests.DivFloat32(x, y)
 
     self.assertAllClose(result, expected)
 
@@ -108,8 +108,8 @@ class TfAddTest(tf.test.TestCase):
     def fn(a, b):
       return (
           gxtftests.Add(a, b),
-          gxtftests.AddFloat32(tf.shape(a), a, b),
-          gxtftests.AddOneFloat32(tf.shape(a), a),
+          gxtftests.AddFloat32(a, b),
+          gxtftests.AddOneFloat32(a),
       )
 
     x = tf.constant([1.0, 2.0])
@@ -126,9 +126,7 @@ class TfAddTest(tf.test.TestCase):
     def grad_fn(a, b):
       with tf.GradientTape() as tape:
         tape.watch([a, b])
-        z = gxtftests.AddOneFloat32(
-            tf.shape(a), gxtftests.AddFloat32(tf.shape(a), a, b)
-        )
+        z = gxtftests.AddOneFloat32(gxtftests.AddFloat32(a, b))
       return tape.gradient(z, [a, b])
 
     x = tf.constant([1.0, 2.0])

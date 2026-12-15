@@ -36,7 +36,7 @@ class TfAbsTest(tf.test.TestCase):
     x_tf = tf.constant(x)
     expected = np.abs(x)
 
-    result = gxtftests.AbsFloat32(tf.shape(x_tf), x_tf)
+    result = gxtftests.AbsFloat32(x_tf)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
@@ -49,14 +49,12 @@ class TfAbsTest(tf.test.TestCase):
 
   def test_tf_abs_in_tf_function(self):
     """Tests AbsFloat32 inside tf.function and XLA."""
-
-    def fn(t):
-      return gxtftests.AbsFloat32(tf.shape(t), t)
-
     x = tf.constant([-2.0, 0.0, 3.0])
     expected = tf.math.abs(x)
-    self.assertAllClose(tf.function(fn)(x), expected)
-    self.assertAllClose(tf.function(fn, jit_compile=True)(x), expected)
+    self.assertAllClose(tf.function(gxtftests.AbsFloat32)(x), expected)
+    self.assertAllClose(
+        tf.function(gxtftests.AbsFloat32, jit_compile=True)(x), expected
+    )
 
   def test_tf_abs_gradient(self):
     """Tests gradients through AbsFloat32 in eager, graph, and XLA modes."""
@@ -64,7 +62,7 @@ class TfAbsTest(tf.test.TestCase):
     def grad_fn(t):
       with tf.GradientTape() as tape:
         tape.watch(t)
-        y = gxtftests.AbsFloat32(tf.shape(t), t)
+        y = gxtftests.AbsFloat32(t)
       return tape.gradient(y, t)
 
     x = tf.constant([-2.0, 3.0])

@@ -17,18 +17,17 @@ class TfAxLengthsTest(tf.test.TestCase):
     """Tests Lens with a 3D TensorFlow Tensor."""
     x = tf.zeros((3, 4, 5), dtype=tf.float32)
 
-    result = gxtftests.Lens(tf.shape(x), x)
+    result = gxtftests.Lens(x)
 
     self.assertAllEqual(result, (3, 4, 5))
 
   def test_lens_in_tf_function(self):
     """Tests Lens inside tf.function and XLA."""
-
-    def fn(t):
-      return gxtftests.Lens(tf.shape(t), t)
-
     x = tf.zeros((3, 4, 5), dtype=tf.float32)
-    for compiled_fn in (tf.function(fn), tf.function(fn, jit_compile=True)):
+    for compiled_fn in (
+        tf.function(gxtftests.Lens),
+        tf.function(gxtftests.Lens, jit_compile=True),
+    ):
       self.assertAllEqual(compiled_fn(x), (3, 4, 5))
 
   def test_lens_unknown_axis_length(self):

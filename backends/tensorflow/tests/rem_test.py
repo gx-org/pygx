@@ -59,15 +59,16 @@ class TfRemTest(tf.test.TestCase):
             [-1, 1, -1, 1, 0, 0, 0, -1, -2, 0, 1, -1],
             dtype=np_dtype,
         )
-        fn = lambda a, b, gf=gx_func: gf(tf.shape(a), a, b)
-        self._check_modes(fn, (x, y), expected, tf_dtype)
+        self._check_modes(gx_func, (x, y), expected, tf_dtype)
 
         x2d = tf.reshape(x[:6], (2, 3))
         y2d = tf.reshape(y[:6], (2, 3))
-        self._check_modes(fn, (x2d, y2d), expected[:6].reshape(2, 3), tf_dtype)
+        self._check_modes(
+            gx_func, (x2d, y2d), expected[:6].reshape(2, 3), tf_dtype
+        )
         empty = tf.zeros((0,), dtype=tf_dtype)
         self._check_modes(
-            fn, (empty, empty), np.zeros((0,), dtype=np_dtype), tf_dtype
+            gx_func, (empty, empty), np.zeros((0,), dtype=np_dtype), tf_dtype
         )
 
   def test_rem_unsigned_integers(self):
@@ -114,16 +115,15 @@ class TfRemTest(tf.test.TestCase):
         ),
     ]:
       with self.subTest(dtype=tf_dtype.name):
-        fn = lambda a, b, gf=gx_func: gf(tf.shape(a), a, b)
         self._check_modes(
-            fn,
+            gx_func,
             (tf.constant(x_vals, tf_dtype), tf.constant(y_vals, tf_dtype)),
             np.array(want, dtype=np_dtype),
             tf_dtype,
         )
         empty = tf.zeros((0,), dtype=tf_dtype)
         self._check_modes(
-            fn, (empty, empty), np.zeros((0,), dtype=np_dtype), tf_dtype
+            gx_func, (empty, empty), np.zeros((0,), dtype=np_dtype), tf_dtype
         )
 
   def test_rem_const_broadcast_and_scalar(self):
@@ -152,13 +152,13 @@ class TfRemTest(tf.test.TestCase):
         tf.int32,
     )
     self._check_modes(
-        lambda a, s: gxtftests.RemInt32ArrayScalar(tf.shape(a), a, s),
+        gxtftests.RemInt32ArrayScalar,
         (tf.constant([-7, 7, -6], tf.int32), tf.constant(2, tf.int32)),
         np.array([-1, 1, 0], dtype=np.int32),
         tf.int32,
     )
     self._check_modes(
-        lambda s, b: gxtftests.RemInt32ScalarArray(tf.shape(b), s, b),
+        gxtftests.RemInt32ScalarArray,
         (tf.constant(-20, tf.int32), tf.constant([6, -7, 8], tf.int32)),
         np.array([-2, -6, -4], dtype=np.int32),
         tf.int32,

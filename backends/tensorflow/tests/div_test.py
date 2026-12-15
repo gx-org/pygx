@@ -39,8 +39,7 @@ class TfDivTest(tf.test.TestCase):
             [-3, -3, 3, 3, 0, -2, info.min // 2, -(info.max // 2)],
             dtype=np_dtype,
         )
-        fn = lambda a, b, gf=gx_func: gf(tf.shape(a), a, b)
-        self._check_modes(fn, (x, y), expected, tf_dtype)
+        self._check_modes(gx_func, (x, y), expected, tf_dtype)
 
   def test_div_unsigned_integers(self):
     for np_dtype, tf_dtype, gx_func, x_vals, y_vals, want in [
@@ -62,9 +61,8 @@ class TfDivTest(tf.test.TestCase):
         ),
     ]:
       with self.subTest(dtype=tf_dtype):
-        fn = lambda a, b, gf=gx_func: gf(tf.shape(a), a, b)
         self._check_modes(
-            fn,
+            gx_func,
             (tf.constant(x_vals, tf_dtype), tf.constant(y_vals, tf_dtype)),
             np.array(want, dtype=np_dtype),
             tf_dtype,
@@ -87,8 +85,11 @@ class TfDivTest(tf.test.TestCase):
   def test_div_floats_and_py_obj(self):
     x = tf.constant([-7.0, 7.0], tf.float32)
     y = tf.constant([2.0, -2.0], tf.float32)
-    fn = lambda a, b: gxtftests.DivFloat32(tf.shape(a), a, b)
-    for f in (fn, tf.function(fn), tf.function(fn, jit_compile=True)):
+    for f in (
+        gxtftests.DivFloat32,
+        tf.function(gxtftests.DivFloat32),
+        tf.function(gxtftests.DivFloat32, jit_compile=True),
+    ):
       with tf.GradientTape() as tape:
         tape.watch([x, y])
         res = f(x, y)
@@ -98,9 +99,8 @@ class TfDivTest(tf.test.TestCase):
       self.assertAllClose(dx, 1.0 / y)
       self.assertAllClose(dy, -x / (y * y))
 
-    fn64 = lambda a, b: gxtftests.DivFloat64(tf.shape(a), a, b)
     self._check_modes(
-        fn64,
+        gxtftests.DivFloat64,
         (tf.constant([-7.0], tf.float64), tf.constant([2.0], tf.float64)),
         np.array([-3.5], dtype=np.float64),
         tf.float64,

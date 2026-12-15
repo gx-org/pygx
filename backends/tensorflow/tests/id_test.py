@@ -54,7 +54,7 @@ class TfIdTest(tf.test.TestCase):
     x = tf.constant([1.0, 2.0])
     expected = [1.0, 2.0]
 
-    result = gxtftests.IDFloat32(tf.shape(x), x)
+    result = gxtftests.IDFloat32(x)
 
     self.assertAllClose(result, expected)
 
@@ -62,7 +62,7 @@ class TfIdTest(tf.test.TestCase):
     """Tests ID and IDFloat32 inside tf.function and XLA."""
 
     def fn(t):
-      return gxtftests.ID(t), gxtftests.IDFloat32(tf.shape(t), t)
+      return gxtftests.ID(t), gxtftests.IDFloat32(t)
 
     x = tf.constant([1.0, 2.0])
     for compiled_fn in (tf.function(fn), tf.function(fn, jit_compile=True)):
@@ -76,7 +76,7 @@ class TfIdTest(tf.test.TestCase):
     def grad_fn(t):
       with tf.GradientTape() as tape:
         tape.watch(t)
-        y = gxtftests.IDFloat32(tf.shape(t), t)
+        y = gxtftests.IDFloat32(t)
       return tape.gradient(y, t)
 
     x = tf.constant([1.0, 2.0])

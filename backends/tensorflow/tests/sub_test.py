@@ -39,12 +39,14 @@ class TfSubTest(tf.test.TestCase):
     y = tf.constant(self.y)
     expected = np.subtract(self.x, self.y)
 
-    result = gxtftests.SubFloat32(tf.shape(x), x, y)
+    result = gxtftests.SubFloat32(x, y)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
-    fn = lambda a, b: gxtftests.SubFloat32(tf.shape(a), a, b)
-    for f in (tf.function(fn), tf.function(fn, jit_compile=True)):
+    for f in (
+        tf.function(gxtftests.SubFloat32),
+        tf.function(gxtftests.SubFloat32, jit_compile=True),
+    ):
       with tf.GradientTape() as tape:
         tape.watch([x, y])
         res = f(x, y)
@@ -58,13 +60,14 @@ class TfSubTest(tf.test.TestCase):
     x = tf.constant(self.x)
     expected = np.subtract(np.float32(1), self.x)
 
-    result = gxtftests.SubFromOneFloat32(tf.shape(x), x)
+    result = gxtftests.SubFromOneFloat32(x)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
-    fn = lambda a: gxtftests.SubFromOneFloat32(tf.shape(a), a)
-    self.assertAllClose(tf.function(fn)(x), expected)
-    self.assertAllClose(tf.function(fn, jit_compile=True)(x), expected)
+    self.assertAllClose(tf.function(gxtftests.SubFromOneFloat32)(x), expected)
+    self.assertAllClose(
+        tf.function(gxtftests.SubFromOneFloat32, jit_compile=True)(x), expected
+    )
 
 
 if __name__ == "__main__":

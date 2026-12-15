@@ -43,13 +43,12 @@ class TfConstantTest(tf.test.TestCase):
   def _test_scalar(self, gx_func, x: np.ndarray, expected: np.ndarray):
     x_tf = tf.constant(x)
 
-    result = gx_func(tf.shape(x_tf), x_tf)
+    result = gx_func(x_tf)
 
     self.assertEqual(result.dtype, x_tf.dtype)
     self.assertAllEqual(result, expected)
-    fn = lambda a: gx_func(tf.shape(a), a)
-    self.assertAllEqual(tf.function(fn)(x_tf), expected)
-    self.assertAllEqual(tf.function(fn, jit_compile=True)(x_tf), expected)
+    self.assertAllEqual(tf.function(gx_func)(x_tf), expected)
+    self.assertAllEqual(tf.function(gx_func, jit_compile=True)(x_tf), expected)
 
   def test_float64(self):
     x = _normal().astype(np.float64)

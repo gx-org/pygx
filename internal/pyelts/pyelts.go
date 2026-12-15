@@ -241,6 +241,15 @@ func (el *Element) ToHostArray() (*hostio.HostArray, error) {
 	return newHostArray(typ, flat, arrShape.Dimensions)
 }
 
+// ToAtom transfers the Python scalar held by the element into a Go atomic value.
+func (el *Element) ToAtom() (any, error) {
+	arr, err := el.ToHostArray()
+	if err != nil {
+		return nil, err
+	}
+	return arr.ToAtom()
+}
+
 var file = &ir.File{}
 
 type funcImpl struct {

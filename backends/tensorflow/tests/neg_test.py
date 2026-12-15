@@ -22,12 +22,14 @@ class TfNegTest(tf.test.TestCase):
     x_tf = tf.constant(x)
     expected = np.negative(x)
 
-    result = gxtftests.NegFloat32(tf.shape(x_tf), x_tf)
+    result = gxtftests.NegFloat32(x_tf)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
-    fn = lambda a: gxtftests.NegFloat32(tf.shape(a), a)
-    for f in (tf.function(fn), tf.function(fn, jit_compile=True)):
+    for f in (
+        tf.function(gxtftests.NegFloat32),
+        tf.function(gxtftests.NegFloat32, jit_compile=True),
+    ):
       with tf.GradientTape() as tape:
         tape.watch(x_tf)
         res = f(x_tf)

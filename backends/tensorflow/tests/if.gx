@@ -1,0 +1,140 @@
+package gxtftests
+
+import (
+	"control"
+	"num"
+)
+
+// IfResult holds scalar and array outputs returned from a control.If branch.
+type IfResult struct {
+	Count  int32
+	Values [2]float32
+}
+
+type (
+	ifLoopState struct {
+		step, accumulator int32
+	}
+	ifScale float32
+)
+
+func (scale ifScale) apply(value float32) float32 { return float32(scale) * value }
+func ifBranchTrue() int32                         { return 11 }
+func ifBranchFalse() int32                        { return 22 }
+
+// IfConstScalar evaluates control.If with compile-time constant conditions.
+func IfConstScalar() (int32, int32) {
+	return control.If(1 < 2, func() int32 { return 7 }, func() int32 { return 9 }),
+		control.If(false, func() int32 { return 7 }, func() int32 { return 9 })
+}
+
+// IfConstArray evaluates constant-condition branches over a runtime array.
+func IfConstArray(values [2]float32) [2]float32 {
+	return control.If(true, func() [2]float32 { return values * 2 }, func() [2]float32 { return values + 1 })
+}
+
+// IfConstShortCircuit skips evaluating a runtime false branch on a constant true predicate.
+func IfConstShortCircuit(predicate bool) int32 {
+	return control.If(
+		true,
+		func() int32 { return 42 },
+		func() int32 {
+			return control.If(predicate, func() int32 { return 1 }, func() int32 { return 2 })
+		},
+	)
+}
+
+// IfScalar selects between named branch functions on a runtime predicate.
+func IfScalar(predicate bool) int32 {
+	return control.If(predicate, ifBranchTrue, ifBranchFalse)
+}
+
+// IfMultiReturn evaluates multi-value branches on a runtime predicate.
+func IfMultiReturn(predicate bool, values [2]float32) (int32, [2]float32) {
+	return control.If(
+		predicate,
+		func() (int32, [2]float32) { return 10, values * 2 },
+		func() (int32, [2]float32) { return 20, values + 1 },
+	)
+}
+
+// IfStruct returns a struct from the selected branch.
+func IfStruct(predicate bool, values [2]float32) IfResult {
+	return control.If(
+		predicate,
+		func() IfResult { return IfResult{Count: 1, Values: values * 2} },
+		func() IfResult { return IfResult{Count: 2, Values: values + 1} },
+	)
+}
+
+// IfComputedPredicate branches on a boolean value computed from runtime arrays.
+func IfComputedPredicate(first, second [2]float32) [2]float32 {
+	predicate := num.Sum[[]int{0}](first) > num.Sum[[]int{0}](second)
+	return control.If(predicate, func() [2]float32 { return first }, func() [2]float32 { return second })
+}
+
+// IfNested evaluates nested control.If calls capturing parent parameters.
+func IfNested(outer, inner bool, value int32) int32 {
+	return control.If(
+		outer,
+		func() int32 {
+			return control.If(inner, func() int32 { return value + 1 }, func() int32 { return value + 2 })
+		},
+		func() int32 {
+			return control.If(inner, func() int32 { return value + 3 }, func() int32 { return value + 4 })
+		},
+	)
+}
+
+// IfWithWhile combines control.If inside a control.While loop.
+func IfWithWhile(limit int32) int32 {
+	final := control.While(
+		ifLoopState{step: 0, accumulator: 0},
+		func(state ifLoopState) bool { return state.step < limit },
+		func(state ifLoopState) ifLoopState {
+			increment := control.If(state.step%2 == 0, func() int32 { return 10 }, func() int32 { return 1 })
+			return ifLoopState{step: state.step + 1, accumulator: state.accumulator + increment}
+		},
+	)
+	return final.accumulator
+}
+
+// IfShortCircuit evaluates only the branch selected by predicate.
+func IfShortCircuit(predicate, unselectedPredicate bool) int32 {
+	return control.If(
+		predicate,
+		func() int32 { return 42 },
+		func() int32 {
+			return control.If(unselectedPredicate, func() int32 { return 1 }, func() int32 { return 2 })
+		},
+	)
+}
+
+// IfSlice returns a slice from the selected branch.
+func IfSlice(predicate bool) []int32 {
+	return control.If(
+		predicate,
+		func() []int32 { return []int32{1, 2, 3} },
+		func() []int32 { return []int32{4, 5} },
+	)
+}
+
+// IfNamedScalar returns a named scalar type from control.If and invokes its method.
+func IfNamedScalar(predicate bool, value float32) float32 {
+	scale := control.If(predicate, func() ifScale { return ifScale(2.5) }, func() ifScale { return ifScale(0.5) })
+	return scale.apply(value)
+}
+
+// IfGeneric selects between scaled and shifted arrays of generic length N.
+func IfGeneric[N int](predicate bool, values [N]float32) [N]float32 {
+	return control.If(predicate, func() [N]float32 { return values * 2 }, func() [N]float32 { return values + 1 })
+}
+
+// IfSelectArray combines left and right differently per branch for gradient testing.
+func IfSelectArray(predicate bool, left, right [2]float32) [2]float32 {
+	return control.If(
+		predicate,
+		func() [2]float32 { return left*2 + right },
+		func() [2]float32 { return left + right*3 },
+	)
+}

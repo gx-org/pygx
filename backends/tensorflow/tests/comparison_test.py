@@ -38,13 +38,14 @@ class TfComparisonTest(tf.test.TestCase):
     y_tf = tf.constant(y)
     expected = np_func(x, y)
 
-    result = gx_func(tf.shape(x_tf), x_tf, y_tf)
+    result = gx_func(x_tf, y_tf)
 
     self.assertEqual(result.dtype, tf.bool)
     self.assertAllEqual(result, expected)
-    fn = lambda a, b: gx_func(tf.shape(a), a, b)
-    self.assertAllEqual(tf.function(fn)(x_tf, y_tf), expected)
-    self.assertAllEqual(tf.function(fn, jit_compile=True)(x_tf, y_tf), expected)
+    self.assertAllEqual(tf.function(gx_func)(x_tf, y_tf), expected)
+    self.assertAllEqual(
+        tf.function(gx_func, jit_compile=True)(x_tf, y_tf), expected
+    )
 
   def test_scalar_compare_scalar(self):
     data = [-1, 0, 1]
@@ -76,7 +77,7 @@ class TfComparisonTest(tf.test.TestCase):
     x_tf = tf.constant(x)
 
     result = gxtftests.GreaterEqualScalarFloat32(
-        tf.shape(x_tf), tf.constant(p), x_tf
+        tf.constant(p), x_tf
     )
 
     self.assertAllEqual(result, np.greater_equal(p, x))

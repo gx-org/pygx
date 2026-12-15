@@ -53,11 +53,6 @@ class TfDotGeneralTest(tf.test.TestCase):
       self.assertEqual(result.shape, expected.shape)
       self.assertAllEqual(result, expected)
 
-  def _matmul_fn(self, gx_func):
-    return lambda a, b: gx_func(
-        tf.shape(a)[0], tf.shape(a)[1], tf.shape(b)[1], a, b
-    )
-
   def _check_vjp(self, gx_func, args, expected):
     tf_args = [tf.constant(arg) for arg in args]
     for outputs in self._eval_modes(gx_func, *tf_args):
@@ -81,7 +76,7 @@ class TfDotGeneralTest(tf.test.TestCase):
     ]:
       with self.subTest(dtype=tf_dtype):
         self._check_float(
-            self._matmul_fn(gx_func),
+            gx_func,
             tf.cast(tf.constant(x_float64), tf_dtype),
             tf.cast(tf.constant(y_float64), tf_dtype),
             tf.cast(expected_float64, tf_dtype),
@@ -106,9 +101,7 @@ class TfDotGeneralTest(tf.test.TestCase):
           high = np.iinfo(np_dtype).max
           x = np.array([[1, 2, high], [high - 1, 3, 5]], dtype=np_dtype)
           y = np.array([[2, 3], [high, 1], [4, high - 2]], dtype=np_dtype)
-        self._check_int(
-            self._matmul_fn(gx_func), tf.constant(x), tf.constant(y), x @ y
-        )
+        self._check_int(gx_func, tf.constant(x), tf.constant(y), x @ y)
 
   def test_matmul_empty_and_dynamic_shape(self):
     for tf_dtype, gx_func in [
@@ -116,16 +109,15 @@ class TfDotGeneralTest(tf.test.TestCase):
         (tf.uint32, gxtftests.MatMulUint32),
     ]:
       with self.subTest(dtype=tf_dtype):
-        matmul_func = self._matmul_fn(gx_func)
         check = self._check_float if tf_dtype.is_floating else self._check_int
         check(
-            matmul_func,
+            gx_func,
             tf.zeros((2, 0), dtype=tf_dtype),
             tf.zeros((0, 3), dtype=tf_dtype),
             tf.zeros((2, 3), dtype=tf_dtype),
         )
         check(
-            matmul_func,
+            gx_func,
             tf.zeros((0, 3), dtype=tf_dtype),
             tf.ones((3, 4), dtype=tf_dtype),
             tf.zeros((0, 4), dtype=tf_dtype),
@@ -159,7 +151,7 @@ class TfDotGeneralTest(tf.test.TestCase):
     vector_x = np.array([1.0, 2.0, 3.0], dtype=np.float32)
     vector_y = np.array([10.0, 11.0, 12.0], dtype=np.float32)
     self._check_float(
-        lambda a, b: gxtftests.DotFloat32(tf.shape(a)[0], a, b),
+        gxtftests.DotFloat32,
         tf.constant(vector_x),
         tf.constant(vector_y),
         np.dot(vector_x, vector_y),
@@ -171,9 +163,7 @@ class TfDotGeneralTest(tf.test.TestCase):
     )
     vector = np.array([1.0, 2.0], dtype=np.float32)
     self._check_float(
-        lambda a, b: gxtftests.MatVecMulFloat32(
-            tf.shape(a)[0], tf.shape(a)[1], a, b
-        ),
+        gxtftests.MatVecMulFloat32,
         tf.constant(matrix),
         tf.constant(vector),
         matrix @ vector,
@@ -187,9 +177,7 @@ class TfDotGeneralTest(tf.test.TestCase):
         [[10.0, 11.0, 12.0], [20.0, 21.0, 22.0]], dtype=np.float32
     )
     self._check_float(
-        lambda a, b: gxtftests.VecMatMulFloat32(
-            tf.shape(b)[0], tf.shape(b)[1], a, b
-        ),
+        gxtftests.VecMatMulFloat32,
         tf.constant(vector),
         tf.constant(vecmat_matrix),
         vector @ vecmat_matrix,

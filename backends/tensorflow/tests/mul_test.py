@@ -25,12 +25,14 @@ class TfMulTest(tf.test.TestCase):
     y = tf.constant(self.y)
     expected = np.multiply(self.x, self.y)
 
-    result = gxtftests.MulFloat32(tf.shape(x), x, y)
+    result = gxtftests.MulFloat32(x, y)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
-    fn = lambda a, b: gxtftests.MulFloat32(tf.shape(a), a, b)
-    for f in (tf.function(fn), tf.function(fn, jit_compile=True)):
+    for f in (
+        tf.function(gxtftests.MulFloat32),
+        tf.function(gxtftests.MulFloat32, jit_compile=True),
+    ):
       with tf.GradientTape() as tape:
         tape.watch([x, y])
         res = f(x, y)
@@ -41,13 +43,14 @@ class TfMulTest(tf.test.TestCase):
     x = tf.constant(self.x)
     expected = np.multiply(np.float32(2), self.x)
 
-    result = gxtftests.MulTwoFloat32(tf.shape(x), x)
+    result = gxtftests.MulTwoFloat32(x)
 
     self.assertShapeEqual(expected, result)
     self.assertAllClose(result, expected)
-    fn = lambda a: gxtftests.MulTwoFloat32(tf.shape(a), a)
-    self.assertAllClose(tf.function(fn)(x), expected)
-    self.assertAllClose(tf.function(fn, jit_compile=True)(x), expected)
+    self.assertAllClose(tf.function(gxtftests.MulTwoFloat32)(x), expected)
+    self.assertAllClose(
+        tf.function(gxtftests.MulTwoFloat32, jit_compile=True)(x), expected
+    )
 
 
 if __name__ == "__main__":
