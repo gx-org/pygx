@@ -29,3 +29,11 @@ func PowConstantFloat64() float64 {
 func PowConstantArrayScalarFloat32() [2]float32 {
 	return math.Pow([2]float32{2, 3}, 2)
 }
+
+func PowTwoShapesFloat32[S1, S2 []int](base [S1...]float32, exponent [S2...]float32) [S1...]float32 {
+	return math.Pow(base, exponent)
+}
+
+func PowTwoShapesSecondFloat32[S1, S2 []int](base [S1...]float32, exponent [S2...]float32) [S2...]float32 {
+	return math.Pow(base, exponent)
+}

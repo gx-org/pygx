@@ -329,6 +329,85 @@ class TfPowTest(tf.test.TestCase):
               tf.cast(exponent_gradient_at_zero, tf.float64), 0.0
           )
 
+  def test_pow_separate_shapes_dynamic_and_rank_mismatch(self):
+    """Tests separate tf.shape args, broadcasts, and rank errors."""
+    scalar_base = tf.constant(2.0, dtype=tf.float32)
+    scalar_exponent = tf.constant(3.0, dtype=tf.float32)
+    vector_base = tf.constant([2.0, 3.0, 4.0], dtype=tf.float32)
+    vector_exponent = tf.constant([3.0, 2.0, 0.5], dtype=tf.float32)
+    matrix_base = tf.constant([[1.0, 2.0], [3.0, 4.0]], dtype=tf.float32)
+    matrix_exponent = tf.constant([[2.0, 3.0], [1.0, 0.5]], dtype=tf.float32)
+    empty_tensor = tf.zeros((2, 0, 3), dtype=tf.float32)
+
+    def call_two_shapes(base, exponent):
+      return gxtftests.PowTwoShapesFloat32(
+          tf.shape(base), tf.shape(exponent), base, exponent
+      )
+
+    def call_two_shapes_second(base, exponent):
+      return gxtftests.PowTwoShapesSecondFloat32(
+          tf.shape(base), tf.shape(exponent), base, exponent
+      )
+
+    def call_scalar_array(scalar, array):
+      return gxtftests.PowScalarArrayFloat32(tf.shape(array), scalar, array)
+
+    def call_same_shape(base, exponent):
+      return gxtftests.PowFloat32(tf.shape(base), base, exponent)
+
+    for operation, arguments in (
+        (call_two_shapes, (scalar_base, scalar_exponent)),
+        (call_two_shapes_second, (scalar_base, scalar_exponent)),
+        (call_two_shapes, (vector_base, vector_exponent)),
+        (call_two_shapes, (matrix_base, matrix_exponent)),
+        (call_two_shapes, (empty_tensor, empty_tensor)),
+        (call_two_shapes, (matrix_base, scalar_base)),
+        (call_two_shapes_second, (scalar_base, matrix_base)),
+    ):
+      expected = np.power(arguments[0].numpy(), arguments[1].numpy())
+      for result in self._evaluate_modes(operation, *arguments):
+        self.assertEqual(result.dtype, tf.float32)
+        self.assertEqual(result.shape, expected.shape)
+        self.assertAllClose(result, expected)
+
+    for operation, base_shape, exponent_shape, arguments in (
+        (call_two_shapes, [None, 2], [None, 2], (matrix_base, matrix_exponent)),
+        (call_two_shapes_second, (), [None, 2], (scalar_base, matrix_base)),
+        (call_scalar_array, (), [None, 2], (scalar_base, matrix_base)),
+        (
+            call_same_shape,
+            [None, None],
+            [None, None],
+            (matrix_base, matrix_exponent),
+        ),
+        (
+            call_two_shapes,
+            [None, None],
+            [None, None],
+            (matrix_base, matrix_exponent),
+        ),
+        (call_scalar_array, (), [None, None], (scalar_base, matrix_base)),
+    ):
+      signature = [
+          tf.TensorSpec(shape=base_shape, dtype=tf.float32),
+          tf.TensorSpec(shape=exponent_shape, dtype=tf.float32),
+      ]
+      expected = np.power(arguments[0].numpy(), arguments[1].numpy())
+      for runner in (
+          tf.function(operation, input_signature=signature),
+          tf.function(operation, input_signature=signature, jit_compile=True),
+      ):
+        result = runner(*arguments)
+        self.assertEqual(result.dtype, tf.float32)
+        self.assertAllClose(result, expected)
+
+    for runner in (call_two_shapes, tf.function(call_two_shapes)):
+      with self.assertRaisesRegex(
+          RuntimeError,
+          "cannot use array of shape rank 1 as scalar or array of shape rank 2",
+      ):
+        runner(vector_base[:2], matrix_base)
+
 
 if __name__ == "__main__":
   absltest.main()
