@@ -1,0 +1,27 @@
+package gxtftests
+
+import "math"
+
+func IsNaNBFloat16[S []int](x [S...]bfloat16) [S...]bool {
+	return math.IsNaN(x)
+}
+
+func IsNaNFloat32[S []int](x [S...]float32) [S...]bool {
+	return math.IsNaN(x)
+}
+
+func IsNaNFloat64[S []int](x [S...]float64) [S...]bool {
+	return math.IsNaN(x)
+}
+
+func IsFiniteBFloat16[S []int](x [S...]bfloat16) [S...]bool {
+	return math.IsFinite(x)
+}
+
+func IsFiniteFloat32[S []int](x [S...]float32) [S...]bool {
+	return math.IsFinite(x)
+}
+
+func IsFiniteFloat64[S []int](x [S...]float64) [S...]bool {
+	return math.IsFinite(x)
+}

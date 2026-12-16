@@ -1,0 +1,69 @@
+package gxtftests
+
+import (
+	"math/grad"
+	"num"
+	"shape"
+)
+
+func TransposeScalarFloat32(x float32) float32 {
+	return shape.Transpose(x)
+}
+
+func Transpose1DFloat32[N int](x [N]float32) [N]float32 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DFloat32[M, N int](x [M][N]float32) [N][M]float32 {
+	return shape.Transpose(x)
+}
+
+func Transpose3DFloat32[A, B, C int](x [A][B][C]float32) [C][B][A]float32 {
+	return shape.Transpose(x)
+}
+
+func TransposeAxes1D[N int](x [N]float32) [N]float32 {
+	return shape.TransposeAxes[[]int{0}](x)
+}
+
+func TransposeAxes2DIdentity[M, N int](x [M][N]float32) [M][N]float32 {
+	return shape.TransposeAxes[[]int{0, 1}](x)
+}
+
+func TransposeAxes3DPerm201[A, B, C int](x [A][B][C]float32) [C][A][B]float32 {
+	return shape.TransposeAxes[[]int{2, 0, 1}](x)
+}
+
+func TransposeAxes4DPerm0312[A, B, C, D int](x [A][B][C][D]float32) [A][D][B][C]float32 {
+	return shape.TransposeAxes[[]int{0, 3, 1, 2}](x)
+}
+
+func Transpose2DFloat64[M, N int](x [M][N]float64) [N][M]float64 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DBFloat16[M, N int](x [M][N]bfloat16) [N][M]bfloat16 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DInt32[M, N int](x [M][N]int32) [N][M]int32 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DInt64[M, N int](x [M][N]int64) [N][M]int64 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DUint32[M, N int](x [M][N]uint32) [N][M]uint32 {
+	return shape.Transpose(x)
+}
+
+func Transpose2DUint64[M, N int](x [M][N]uint64) [N][M]uint64 {
+	return shape.Transpose(x)
+}
+
+func VecMatMulVJPFloat64(x [3]float64, y [3][2]float64, cotangent [2]float64) ([2]float64, [3]float64, [3][2]float64) {
+	vjp := grad.Reverse(num.VecMatMul)
+	output, gradX, gradY := vjp(x, y)
+	return output, gradX(cotangent), gradY(cotangent)
+}

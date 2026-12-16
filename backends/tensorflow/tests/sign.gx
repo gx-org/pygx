@@ -1,0 +1,39 @@
+package gxtftests
+
+import "math"
+
+func SignFloat32[Shape []int](x [Shape...]float32) [Shape...]float32 {
+	return math.Sign(x)
+}
+
+func SignFloat64[Shape []int](x [Shape...]float64) [Shape...]float64 {
+	return math.Sign(x)
+}
+
+func SignBFloat16[Shape []int](x [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Sign(x)
+}
+
+func SignInt32[Shape []int](x [Shape...]int32) [Shape...]int32 {
+	return math.Sign(x)
+}
+
+func SignInt64[Shape []int](x [Shape...]int64) [Shape...]int64 {
+	return math.Sign(x)
+}
+
+func SignUint32[Shape []int](x [Shape...]uint32) [Shape...]uint32 {
+	return math.Sign(x)
+}
+
+func SignUint64[Shape []int](x [Shape...]uint64) [Shape...]uint64 {
+	return math.Sign(x)
+}
+
+func SignConstInt32() [3]int32 {
+	return math.Sign([3]int32{-1, 0, 2})
+}
+
+func SignConstUint32() [3]uint32 {
+	return math.Sign([3]uint32{0, 1, 5})
+}

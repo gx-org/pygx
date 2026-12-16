@@ -1,0 +1,41 @@
+package gxtftests
+
+// Set1DFloat32 updates one element of a 1-axis float32 array.
+func Set1DFloat32(x [3]float32, val float32, idx int64) [3]float32 {
+	return set(x, val, idx)
+}
+
+// Set1DInt32Index updates one element using an int32 index.
+func Set1DInt32Index(x [3]float32, val float32, idx int32) [3]float32 {
+	return set(x, val, idx)
+}
+
+// Set1DUint64Index updates one element using a uint64 index.
+func Set1DUint64Index(x [3]float32, val float32, idx uint64) [3]float32 {
+	return set(x, val, idx)
+}
+
+// Set2DRow updates one row of a 2-axis float32 array.
+func Set2DRow(x [3][2]float32, row [2]float32, idx int64) [3][2]float32 {
+	return set(x, row, idx)
+}
+
+// Set2DElement updates one scalar element of a 2-axis float32 array.
+func Set2DElement(x [3][2]float32, val float32, i, j int64) [3][2]float32 {
+	return set(x, val, i, j)
+}
+
+// Set2DElementMixedIndex updates one element using int32 and uint64 indices.
+func Set2DElementMixedIndex(x [3][2]float32, val float32, i int32, j uint64) [3][2]float32 {
+	return set(x, val, i, j)
+}
+
+// SetSingleRow updates the only row of a [1][2] float32 array.
+func SetSingleRow(x [1][2]float32, row [2]float32, idx int64) [1][2]float32 {
+	return set(x, row, idx)
+}
+
+// Set2DRowGeneric updates a row of a 2-axis float32 array with parametric sizes.
+func Set2DRowGeneric[M, N int](x [M][N]float32, row [N]float32, idx int64) [M][N]float32 {
+	return set(x, row, idx)
+}

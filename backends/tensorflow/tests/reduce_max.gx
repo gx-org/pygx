@@ -1,0 +1,42 @@
+package gxtftests
+
+import (
+	"math"
+	"math/grad"
+	"num"
+)
+
+func ReduceMaxNoAxesFloat32[M, N int](x [M][N]float32) [M][N]float32 {
+	return num.ReduceMax[[]int{}](x)
+}
+
+func ReduceMaxAxis0Float32[M, N int](x [M][N]float32) [N]float32 {
+	return num.ReduceMax[[]int{0}](x)
+}
+
+func ReduceMaxAxis1Float32[M, N int](x [M][N]float32) [M]float32 {
+	return num.ReduceMax[[]int{1}](x)
+}
+
+func ReduceMaxAll2DFloat32[M, N int](x [M][N]float32) float32 {
+	return num.ReduceMax[[]int{0, 1}](x)
+}
+
+func ReduceMaxAxes13Uint32(x [2][2][2][2][2]uint32) [2][2][2]uint32 {
+	return num.ReduceMax[[]int{1, 3}](x)
+}
+
+func ReduceMaxAxis0BFloat16[M, N int](x [M][N]bfloat16) [N]bfloat16 {
+	return num.ReduceMax[[]int{0}](x)
+}
+
+func ReduceMaxVJP0Float64[M, N int](x [M][N]float64, cotangent [N]float64) ([N]float64, [M][N]float64) {
+	reverseReduceMax := grad.Reverse(num.ReduceMax)
+	forward, backwardX := reverseReduceMax[[]int{0}](x)
+	return forward, backwardX(cotangent)
+}
+
+func SoftmaxFloat32[N int](x [N]float32) [N]float32 {
+	expValues := math.Exp[float32](x - float32(num.ReduceMax[[]int{0}](x)))
+	return expValues / float32(num.Sum[[]int{0}](expValues))
+}

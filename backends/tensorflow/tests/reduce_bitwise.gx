@@ -1,0 +1,51 @@
+package gxtftests
+
+import "num"
+
+func ReduceBitwiseAndNoAxesUint64[N int](x [N]uint64) [N]uint64 {
+	return num.ReduceBitwiseAnd[[]int{}](x)
+}
+
+func ReduceBitwiseAndAxis0Int32[N int](x [N]int32) int32 {
+	return num.ReduceBitwiseAnd[[]int{0}](x)
+}
+
+func ReduceBitwiseAndAxis0Int32_2D[M, N int](x [M][N]int32) [N]int32 {
+	return num.ReduceBitwiseAnd[[]int{0}](x)
+}
+
+func ReduceBitwiseAndAxis0Uint32[M, N int](x [M][N]uint32) [N]uint32 {
+	return num.ReduceBitwiseAnd[[]int{0}](x)
+}
+
+func ReduceBitwiseAndAxis0Int64[M, N int](x [M][N]int64) [N]int64 {
+	return num.ReduceBitwiseAnd[[]int{0}](x)
+}
+
+func ReduceBitwiseAndAxis0Uint64[M, N int](x [M][N]uint64) [N]uint64 {
+	return num.ReduceBitwiseAnd[[]int{0}](x)
+}
+
+func ReduceBitwiseOrAll2DUint32[M, N int](x [M][N]uint32) uint32 {
+	return num.ReduceBitwiseOr[[]int{0, 1}](x)
+}
+
+func ReduceBitwiseOrAxis0Int32[M, N int](x [M][N]int32) [N]int32 {
+	return num.ReduceBitwiseOr[[]int{0}](x)
+}
+
+func ReduceBitwiseOrAxis1Uint64[M, N int](x [M][N]uint64) [M]uint64 {
+	return num.ReduceBitwiseOr[[]int{1}](x)
+}
+
+func ReduceBitwiseXorAxis0Int64[M, N int](x [M][N]int64) [N]int64 {
+	return num.ReduceBitwiseXor[[]int{0}](x)
+}
+
+func ReduceBitwiseXorAxis0Int32[M, N int](x [M][N]int32) [N]int32 {
+	return num.ReduceBitwiseXor[[]int{0}](x)
+}
+
+func ReduceBitwiseXorAll2DUint64[M, N int](x [M][N]uint64) uint64 {
+	return num.ReduceBitwiseXor[[]int{0, 1}](x)
+}

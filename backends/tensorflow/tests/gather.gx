@@ -1,0 +1,70 @@
+package gxtftests
+
+import "shape"
+
+// GatherSimple gathers values of a 1-axis array.
+func GatherSimple(params [6]float32, indices [3][1]int) [3]float32 {
+	return shape.Gather(params, indices)
+}
+
+// GatherSlices gathers slices of a 2-axis array.
+func GatherSlices(params [6][2]float32, indices [3][1]int) [3][2]float32 {
+	return shape.Gather(params, indices)
+}
+
+// GatherHigherRank gathers values of a 5-axis array (as in Bernoulli.log_prob).
+func GatherHigherRank(params [10][20][5][1][17]float32, indices [2000][5]int) [2000]float32 {
+	return shape.Gather(params, indices)
+}
+
+// Gather1DIndex gathers a single slice using a 1-axis index array.
+func Gather1DIndex(params [3][2]float32, indices [1]int) [1][2]float32 {
+	return shape.Gather(params, indices)
+}
+
+// Gather2DMultiAxis gathers elements from a 2-axis array using 2D index vectors.
+func Gather2DMultiAxis(params [3][2]float32, indices [4][2]int) [4]float32 {
+	return shape.Gather(params, indices)
+}
+
+// Gather1DScalar gathers a single element from a 1-axis array using a 1D index.
+func Gather1DScalar(params [6]float32, indices [1]int) [1]float32 {
+	return shape.Gather(params, indices)
+}
+
+// GatherGeneric2D gathers slices from a parametric 2-axis array.
+func GatherGeneric2D[M, N int](params [M][N]float32, indices [1][1]int) [1][N]float32 {
+	return shape.Gather(params, indices)
+}
+
+// GatherSlicesImplicitIndexVectorAxis uses an implicit trailing index vector axis.
+func GatherSlicesImplicitIndexVectorAxis(operand [3][3]float32, startIndices [2]int32) [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 3}, false](operand, startIndices)
+}
+
+// GatherSlicesScalarIndices uses a scalar index with implicit indexVectorAxis=0.
+func GatherSlicesScalarIndices(operand2D [3][3]float32, operand1D [4]float32, index int32) ([3]float32, float32) {
+	row := shape.GatherSlices[0, []int{0}, []int{0}, []int{0}, []int{1, 3}, false](operand2D, index)
+	scalarElement := shape.GatherSlices[0, []int{}, []int{0}, []int{0}, []int{1}, false](operand1D, index)
+	return row, scalarElement
+}
+
+// GatherSlicesMiddleIndexVectorAxis places the index vector axis between batch axes.
+func GatherSlicesMiddleIndexVectorAxis(operand [3][4]int32, startIndices [2][2][2]int32) [2][2]int32 {
+	return shape.GatherSlices[1, []int{}, []int{0, 1}, []int{0, 1}, []int{1, 1}, false](operand, startIndices)
+}
+
+// GatherSlicesIndexVectorAxisZeroAndLeadingOffset places offset axis 0 before batch axis 1.
+func GatherSlicesIndexVectorAxisZeroAndLeadingOffset(operand [4][3]float32, startIndices [1][2]int32) [3][2]float32 {
+	return shape.GatherSlices[0, []int{0}, []int{0}, []int{0}, []int{1, 3}, false](operand, startIndices)
+}
+
+// GatherSlicesUncollapsedUnitPrefix retains a size-1 indexed axis with interleaved offsetOutputAxes.
+func GatherSlicesUncollapsedUnitPrefix(operand [3][2]float32, startIndices [2][1]int32) [1][2][2]float32 {
+	return shape.GatherSlices[1, []int{0, 2}, []int{}, []int{0}, []int{1, 2}, false](operand, startIndices)
+}
+
+// GatherSlicesTwoUncollapsedUnitPrefixes retains two size-1 indexed prefix axes.
+func GatherSlicesTwoUncollapsedUnitPrefixes(operand [2][3]float32, startIndices [2][2]int32) [2][1][1]float32 {
+	return shape.GatherSlices[1, []int{1, 2}, []int{}, []int{0, 1}, []int{1, 1}, false](operand, startIndices)
+}

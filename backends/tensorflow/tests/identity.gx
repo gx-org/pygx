@@ -1,0 +1,31 @@
+package gxtftests
+
+import "num"
+
+func IdentityBFloat16[S []int](x [S...]bfloat16) [S...]bfloat16 {
+	return num.Identity(x)
+}
+
+func IdentityFloat32[S []int](x [S...]float32) [S...]float32 {
+	return num.Identity(x)
+}
+
+func IdentityFloat64[S []int](x [S...]float64) [S...]float64 {
+	return num.Identity(x)
+}
+
+func IdentityInt32[S []int](x [S...]int32) [S...]int32 {
+	return num.Identity(x)
+}
+
+func IdentityInt64[S []int](x [S...]int64) [S...]int64 {
+	return num.Identity(x)
+}
+
+func IdentityUint32[S []int](x [S...]uint32) [S...]uint32 {
+	return num.Identity(x)
+}
+
+func IdentityUint64[S []int](x [S...]uint64) [S...]uint64 {
+	return num.Identity(x)
+}

@@ -1,0 +1,122 @@
+package gxtftests
+
+import "rand"
+
+// RandUint32 draws two consecutive arrays of random uint32 with a Philox generator.
+func RandUint32(seed [3]uint64) ([2][5]uint32, [2][5]uint32) {
+	rnd := rand.New(rand.NewPhilox(seed))
+	rnd, a := rnd.Uint32[[]int{2, 5}]()
+	_, b := rnd.Uint32[[]int{2, 5}]()
+	return a, b
+}
+
+// RandUint64 draws two consecutive arrays of random uint64 with a Philox generator.
+func RandUint64(seed [3]uint64) ([3]uint64, [3]uint64) {
+	rnd := rand.New(rand.NewPhilox(seed))
+	rnd, a := rnd.Uint64[[]int{3}]()
+	_, b := rnd.Uint64[[]int{3}]()
+	return a, b
+}
+
+// RandUint32FromSource draws an array of random uint32 with a generator seeded by a constant.
+func RandUint32FromSource() [2][5]uint32 {
+	rnd := rand.New(rand.NewSource(42))
+	_, a := rnd.Uint32[[]int{2, 5}]()
+	return a
+}
+
+// RandUint32ThenUint64 draws 4 uint32s followed by 2 uint64s.
+func RandUint32ThenUint64(seed [3]uint64) ([4]uint32, [2]uint64) {
+	rnd := rand.New(rand.NewPhilox(seed))
+	rnd, a := rnd.Uint32[[]int{4}]()
+	_, b := rnd.Uint64[[]int{2}]()
+	return a, b
+}
+
+// RandUint64FromSource0 draws two consecutive [2][3]uint64 arrays from seed 0.
+func RandUint64FromSource0() ([2][3]uint64, [2][3]uint64) {
+	rnd := rand.New(rand.NewSource(0))
+	rnd, a := rnd.Uint64[[]int{2, 3}]()
+	_, b := rnd.Uint64[[]int{2, 3}]()
+	return a, b
+}
+
+// RandFloat32FromSource0 draws two consecutive [2][3]float32 arrays from seed 0.
+func RandFloat32FromSource0() ([2][3]float32, [2][3]float32) {
+	rnd := rand.New(rand.NewSource(0))
+	rnd, a := rnd.Float32[[]int{2, 3}]()
+	_, b := rnd.Float32[[]int{2, 3}]()
+	return a, b
+}
+
+// RandUint32ScalarFromSource0 draws a scalar uint32 from seed 0.
+func RandUint32ScalarFromSource0() uint32 {
+	rnd := rand.New(rand.NewSource(0))
+	_, a := rnd.Uint32[[]int{}]()
+	return a
+}
+
+// ThreeFryUint32_6 draws 6 uint32 values followed by a 2-word probe to check state advance.
+func ThreeFryUint32_6(seed [2]uint64) ([6]uint32, [2]uint32) {
+	src := rand.NewThreeFry(seed)
+	src, vals := src.Uint32[[]int{6}]()
+	_, probe := src.Uint32[[]int{2}]()
+	return vals, probe
+}
+
+// ThreeFryUint32_3 draws 3 uint32 values (odd word count) followed by a 2-word probe.
+func ThreeFryUint32_3(seed [2]uint64) ([3]uint32, [2]uint32) {
+	src := rand.NewThreeFry(seed)
+	src, vals := src.Uint32[[]int{3}]()
+	_, probe := src.Uint32[[]int{2}]()
+	return vals, probe
+}
+
+// ThreeFryUint32_4 draws 4 uint32 values followed by a 2-word probe.
+func ThreeFryUint32_4(seed [2]uint64) ([4]uint32, [2]uint32) {
+	src := rand.NewThreeFry(seed)
+	src, vals := src.Uint32[[]int{4}]()
+	_, probe := src.Uint32[[]int{2}]()
+	return vals, probe
+}
+
+// ThreeFryUint64_3 draws 3 uint64 values followed by a 1-word probe.
+func ThreeFryUint64_3(seed [2]uint64) ([3]uint64, [1]uint64) {
+	src := rand.NewThreeFry(seed)
+	src, vals := src.Uint64[[]int{3}]()
+	_, probe := src.Uint64[[]int{1}]()
+	return vals, probe
+}
+
+// ThreeFryUint64_4 draws 4 uint64 values followed by a 1-word probe.
+func ThreeFryUint64_4(seed [2]uint64) ([4]uint64, [1]uint64) {
+	src := rand.NewThreeFry(seed)
+	src, vals := src.Uint64[[]int{4}]()
+	_, probe := src.Uint64[[]int{1}]()
+	return vals, probe
+}
+
+// ThreeFryScalar draws a scalar uint32 followed by a second scalar uint32.
+func ThreeFryScalar(seed [2]uint64) (uint32, uint32) {
+	src := rand.NewThreeFry(seed)
+	src, val := src.Uint32[[]int{}]()
+	_, next := src.Uint32[[]int{}]()
+	return val, next
+}
+
+// ThreeFryUint32_2D draws two consecutive [2][2]uint32 arrays.
+func ThreeFryUint32_2D(seed [2]uint64) ([2][2]uint32, [2][2]uint32) {
+	src := rand.NewThreeFry(seed)
+	src, a := src.Uint32[[]int{2, 2}]()
+	_, b := src.Uint32[[]int{2, 2}]()
+	return a, b
+}
+
+// ThreeFryEmpty draws empty uint32 and uint64 arrays followed by a probe to verify unchanged state.
+func ThreeFryEmpty(seed [2]uint64) ([0]uint32, [2][0]uint64, [2]uint32) {
+	src := rand.NewThreeFry(seed)
+	src, empty32 := src.Uint32[[]int{0}]()
+	src, empty64 := src.Uint64[[]int{2, 0}]()
+	_, probe := src.Uint32[[]int{2}]()
+	return empty32, empty64, probe
+}

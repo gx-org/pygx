@@ -1,0 +1,119 @@
+package gxtftests
+
+import "shape"
+
+func Pad1DEdgeFloat32(x [3]float32, fill float32) [6]float32 {
+	return shape.Pad[[][]int{{1, 2, 0}}](x, fill)
+}
+
+func Pad1DEdgeFloat64(x [3]float64, fill float64) [6]float64 {
+	return shape.Pad[[][]int{{1, 2, 0}}](x, fill)
+}
+
+func Pad1DEdgeBFloat16(x [3]bfloat16, fill bfloat16) [6]bfloat16 {
+	return shape.Pad[[][]int{{1, 2, 0}}](x, fill)
+}
+
+func Pad1DInteriorInt32(x [3]int32, fill int32) [5]int32 {
+	return shape.Pad[[][]int{{0, 0, 1}}](x, fill)
+}
+
+func Pad1DInteriorInt64(x [3]int64, fill int64) [5]int64 {
+	return shape.Pad[[][]int{{0, 0, 1}}](x, fill)
+}
+
+func Pad1DInteriorUint32(x [3]uint32, fill uint32) [5]uint32 {
+	return shape.Pad[[][]int{{0, 0, 1}}](x, fill)
+}
+
+func Pad1DInteriorUint64(x [3]uint64, fill uint64) [5]uint64 {
+	return shape.Pad[[][]int{{0, 0, 1}}](x, fill)
+}
+
+func Pad2DEdgeFloat32(x [2][2]float32, fill float32) [4][4]float32 {
+	return shape.Pad[[][]int{{1, 1, 0}, {2, 0, 0}}](x, fill)
+}
+
+func Pad2DInteriorFloat32(x [2][2]float32, fill float32) [4][5]float32 {
+	return shape.Pad[[][]int{{1, 0, 1}, {0, 1, 2}}](x, fill)
+}
+
+func Pad1DNegativeAndInteriorFloat32(x [3]float32, fill float32) [3]float32 {
+	return shape.Pad[[][]int{{-1, -1, 1}}](x, fill)
+}
+
+func Pad1DNegativeFloat32(x [5]float32, fill float32) [3]float32 {
+	return shape.Pad[[][]int{{-1, -1, 0}}](x, fill)
+}
+
+func Pad2DInteriorAndNegativeInt32(x [2][3]int32, fill int32) [3][5]int32 {
+	return shape.Pad[[][]int{{1, -1, 1}, {-1, 1, 1}}](x, fill)
+}
+
+func Pad1DCropAllFromStartFloat32(x [3]float32, fill float32) [2]float32 {
+	return shape.Pad[[][]int{{-4, 3, 0}}](x, fill)
+}
+
+func Pad1DCropAllFromEndFloat32(x [3]float32, fill float32) [2]float32 {
+	return shape.Pad[[][]int{{3, -4, 0}}](x, fill)
+}
+
+func Pad1DCropAllWithInteriorFloat32(x [3]float32, fill float32) [6]float32 {
+	return shape.Pad[[][]int{{-5, 6, 1}}](x, fill)
+}
+
+func Pad2DNegativeStartAndEndFloat32(x [3][4]float32, fill float32) [3][3]float32 {
+	return shape.Pad[[][]int{{-1, 1, 0}, {1, -2, 0}}](x, fill)
+}
+
+func PadSizeOneWithInteriorFloat32(x [1]float32, fill float32) [3]float32 {
+	return shape.Pad[[][]int{{1, 1, 3}}](x, fill)
+}
+
+func Pad2DPartialConfigInt32(x [3][2]int32, fill int32) [3][2]int32 {
+	return shape.Pad[[][]int{{-1, -1, 1}}](x, fill)
+}
+
+func Pad2DEmptyConfigInt64(x [2][2]int64, fill int64) [2][2]int64 {
+	return shape.Pad[[][]int{}](x, fill)
+}
+
+func PadScalarFloat32(x float32, fill float32) float32 {
+	return shape.Pad[[][]int{}](x, fill)
+}
+
+func PadEmptyInputFloat32(x [0]float32, fill float32) [3]float32 {
+	return shape.Pad[[][]int{{1, 2, 1}}](x, fill)
+}
+
+func PadEmptyOutputFloat32(x [3]float32, fill float32) [0]float32 {
+	return shape.Pad[[][]int{{-1, -2, 0}}](x, fill)
+}
+
+func PadDynamicBatchAxis1Float32[B int](x [B][4]float32, fill float32) [B][6]float32 {
+	return shape.Pad[[][]int{{0, 0, 0}, {1, 1, 0}}](x, fill)
+}
+
+func PadDynamicBatchInteriorCropFloat32[B int](x [B][3]float32, fill float32) [B][3]float32 {
+	return shape.Pad[[][]int{{0, 0, 0}, {-1, -1, 1}}](x, fill)
+}
+
+func PadDynamicBatchCropAllFloat32[B int](x [B][3]float32, fill float32) [B][2]float32 {
+	return shape.Pad[[][]int{{0, 0, 0}, {-4, 3, 0}}](x, fill)
+}
+
+func PadDynamicOmittedTrailingInt32[B int](x [2][B]int32, fill int32) [4][B]int32 {
+	return shape.Pad[[][]int{{1, 1, 0}}](x, fill)
+}
+
+func Pad7DAllAxesFloat32(x [1][1][1][1][1][1][2]float32, fill float32) [2][2][2][2][2][2][4]float32 {
+	return shape.Pad[[][]int{
+		{1, 0, 0},
+		{0, 1, 0},
+		{1, 0, 0},
+		{0, 1, 0},
+		{1, 0, 0},
+		{0, 1, 0},
+		{1, 0, 1},
+	}](x, fill)
+}

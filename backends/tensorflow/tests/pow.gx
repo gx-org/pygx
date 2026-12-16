@@ -1,0 +1,59 @@
+package gxtftests
+
+import "math"
+
+func PowFloat32[Shape []int](base, exponent [Shape...]float32) [Shape...]float32 {
+	return math.Pow(base, exponent)
+}
+
+func PowFloat64[Shape []int](base, exponent [Shape...]float64) [Shape...]float64 {
+	return math.Pow(base, exponent)
+}
+
+func PowBFloat16[Shape []int](base, exponent [Shape...]bfloat16) [Shape...]bfloat16 {
+	return math.Pow(base, exponent)
+}
+
+func PowUint32[Shape []int](base, exponent [Shape...]uint32) [Shape...]uint32 {
+	return math.Pow(base, exponent)
+}
+
+func PowUint64[Shape []int](base, exponent [Shape...]uint64) [Shape...]uint64 {
+	return math.Pow(base, exponent)
+}
+
+func PowArrayScalarFloat32[Shape []int](base [Shape...]float32, exponent float32) [Shape...]float32 {
+	return math.Pow(base, exponent)
+}
+
+func PowScalarArrayFloat32[Shape []int](base float32, exponent [Shape...]float32) [Shape...]float32 {
+	return math.Pow(base, exponent)
+}
+
+func PowArrayScalarUint64[Shape []int](base [Shape...]uint64, exponent uint64) [Shape...]uint64 {
+	return math.Pow(base, exponent)
+}
+
+func PowScalarArrayUint64[Shape []int](base uint64, exponent [Shape...]uint64) [Shape...]uint64 {
+	return math.Pow(base, exponent)
+}
+
+func PowConstantFloat64() float64 {
+	return math.Pow(2.0, 4.0)
+}
+
+func PowConstantArrayScalarFloat32() [2]float32 {
+	return math.Pow([2]float32{2, 3}, 2)
+}
+
+func PowConstantUint64() uint64 {
+	return math.Pow(uint64(3), uint64(64))
+}
+
+func PowTwoShapesFloat32[S1, S2 []int](base [S1...]float32, exponent [S2...]float32) [S1...]float32 {
+	return math.Pow(base, exponent)
+}
+
+func PowTwoShapesSecondFloat32[S1, S2 []int](base [S1...]float32, exponent [S2...]float32) [S2...]float32 {
+	return math.Pow(base, exponent)
+}

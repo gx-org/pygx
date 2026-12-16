@@ -1,0 +1,43 @@
+package gxtftests
+
+import "num"
+
+func ReduceLogicalAndNoAxes[M, N int](x [M][N]bool) [M][N]bool {
+	return num.ReduceLogicalAnd[[]int{}](x)
+}
+
+func ReduceLogicalAndAxis0[M, N int](x [M][N]bool) [N]bool {
+	return num.ReduceLogicalAnd[[]int{0}](x)
+}
+
+func ReduceLogicalAndAxis1[M, N int](x [M][N]bool) [M]bool {
+	return num.ReduceLogicalAnd[[]int{1}](x)
+}
+
+func ReduceLogicalAndAll2D[M, N int](x [M][N]bool) bool {
+	return num.ReduceLogicalAnd[[]int{0, 1}](x)
+}
+
+func ReduceLogicalOrAxis0[M, N int](x [M][N]bool) [N]bool {
+	return num.ReduceLogicalOr[[]int{0}](x)
+}
+
+func ReduceLogicalOrAxis1[M, N int](x [M][N]bool) [M]bool {
+	return num.ReduceLogicalOr[[]int{1}](x)
+}
+
+func ReduceLogicalOrAll2D[M, N int](x [M][N]bool) bool {
+	return num.ReduceLogicalOr[[]int{0, 1}](x)
+}
+
+func ReduceLogicalXorAxis0[M, N int](x [M][N]bool) [N]bool {
+	return num.ReduceLogicalXor[[]int{0}](x)
+}
+
+func ReduceLogicalXorAxis1[M, N int](x [M][N]bool) [M]bool {
+	return num.ReduceLogicalXor[[]int{1}](x)
+}
+
+func ReduceLogicalXorAll2D[M, N int](x [M][N]bool) bool {
+	return num.ReduceLogicalXor[[]int{0, 1}](x)
+}
