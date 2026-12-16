@@ -236,6 +236,27 @@ class TfGatherTest(tf.test.TestCase):
         ),
     )
 
+  def test_gather_slices_uncollapsed_prefix(self):
+    unit_operand = tf.constant([[1, 2], [3, 4], [5, 6]], dtype=tf.float32)
+    self.assertAllEqual(
+        np.array([[[5, 6], [1, 2]]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesUncollapsedUnitPrefix,
+            unit_operand,
+            tf.constant([[2], [0]], dtype=tf.int32),
+        ),
+    )
+
+    two_unit_operand = tf.constant([[1, 2, 3], [4, 5, 6]], dtype=tf.float32)
+    self.assertAllEqual(
+        np.array([[[3]], [[4]]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesTwoUncollapsedUnitPrefixes,
+            two_unit_operand,
+            tf.constant([[0, 2], [1, 0]], dtype=tf.int32),
+        ),
+    )
+
 
 if __name__ == "__main__":
   absltest.main()

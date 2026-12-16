@@ -535,24 +535,32 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
+	operandRank := len(sliceSizes)
 	k := len(startIndexMap)
-	if k == 0 || k > len(sliceSizes) {
-		return nil, errors.Errorf("Gather: unsupported startIndexMap length %d for operand rank %d", k, len(sliceSizes))
+	if k == 0 || k > operandRank {
+		return nil, errors.Errorf("Gather: unsupported startIndexMap length %d for operand rank %d", k, operandRank)
 	}
 	for i, axis := range startIndexMap {
 		if axis != i {
 			return nil, errors.Errorf("Gather: unsupported startIndexMap %v (want 0..%d)", startIndexMap, k-1)
 		}
 	}
-	if !slices.Equal(collapsedSliceAxes, startIndexMap) {
-		return nil, errors.Errorf("Gather: unsupported collapsedSliceAxes %v (want 0..%d)", collapsedSliceAxes, k-1)
+	collapsedAxes := make([]bool, operandRank)
+	for _, axis := range collapsedSliceAxes {
+		if axis < 0 || axis >= k || collapsedAxes[axis] {
+			return nil, errors.Errorf("Gather: unsupported collapsedSliceAxis %d (want unique in 0..%d)", axis, k-1)
+		}
+		collapsedAxes[axis] = true
+	}
+	if len(collapsedSliceAxes)+len(offsetOutputAxes) != operandRank {
+		return nil, errors.Errorf("Gather: len(collapsedSliceAxes) (%d) + len(offsetOutputAxes) (%d) must equal operand rank (%d)", len(collapsedSliceAxes), len(offsetOutputAxes), operandRank)
 	}
 	for i := range k {
 		if sliceSizes[i] != 1 {
-			return nil, errors.Errorf("Gather: collapsed axis %d has sliceSize %d, want 1", i, sliceSizes[i])
+			return nil, errors.Errorf("Gather: indexed axis %d has sliceSize %d, want 1", i, sliceSizes[i])
 		}
 	}
-	for i := k; i < len(sliceSizes); i++ {
+	for i := k; i < operandRank; i++ {
 		if sliceSizes[i] < 0 && sliceSizes[i] != shapes.DynamicDim {
 			return nil, errors.Errorf("Gather: unsupported sliceSize %d for axis %d", sliceSizes[i], i)
 		}
@@ -573,9 +581,6 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		}
 	} else if k != 1 {
 		return nil, errors.Errorf("Gather: implicit indexVectorAxis %d requires startIndexMap length 1, got %d", indexVectorAxis, k)
-	}
-	if len(offsetOutputAxes) != len(sliceSizes)-k {
-		return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v for operand rank %d", offsetOutputAxes, len(sliceSizes))
 	}
 	outputRank := batchRank + len(offsetOutputAxes)
 	offsetSeen := make([]bool, outputRank)
@@ -634,9 +639,32 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
+	uncollapsedPositions := make([]int, k)
+	nextPosition := batchRank + (operandRank - k)
+	for axis := range k {
+		if !collapsedAxes[axis] {
+			uncollapsedPositions[axis] = nextPosition
+			nextPosition++
+			gathered, err = tf.Mod().CallS("expand_dims", gathered, -1)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	nonCollapsedAxes := make([]int, 0, len(offsetOutputAxes))
+	for axis := range operandRank {
+		if !collapsedAxes[axis] {
+			nonCollapsedAxes = append(nonCollapsedAxes, axis)
+		}
+	}
 	outputPermutation := slices.Repeat([]int{-1}, outputRank)
 	for offsetIndex, outputAxis := range offsetOutputAxes {
-		outputPermutation[outputAxis] = batchRank + offsetIndex
+		operandAxis := nonCollapsedAxes[offsetIndex]
+		if operandAxis < k {
+			outputPermutation[outputAxis] = uncollapsedPositions[operandAxis]
+		} else {
+			outputPermutation[outputAxis] = batchRank + operandAxis - k
+		}
 	}
 	batchCursor := 0
 	for outputAxis := range outputRank {
