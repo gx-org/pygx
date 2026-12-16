@@ -108,15 +108,7 @@ var testSuites = map[string]testSuite{
 		sources: core.Sources,
 		skip: map[string]bool{
 			"generics/concrete01.gx": true, // b/597373891
-			"macro.gx":               true, // b/592508449
-			"modifystruct.gx":        true, // b/592508449
-			"returns.gx":             true, // b/592508449
-			"traces/array.gx":        true, // b/592508449
-			"traces/scalar.gx":       true, // b/592508449
-			"traces/strings.gx":      true, // b/592508449
-			"traces/structs.gx":      true, // b/592508449
 			"unary/xor01.gx":         true, // b/597373966
-			"vjp/vjp.gx":             true, // b/592508449, b/597373674
 		},
 	},
 	"dtype": {
@@ -125,59 +117,31 @@ var testSuites = map[string]testSuite{
 	"grad": {
 		sources: grad.Sources,
 		skip: map[string]bool{
-			"bool01.gx":           true, // b/592508449
-			"bool02.gx":           true, // b/592507487
-			"bool03.gx":           true, // b/592507487
-			"bool04.gx":           true, // b/592507487
-			"bool05.gx":           true, // b/592507487
-			"bool06.gx":           true, // b/592507487
-			"bool07.gx":           true, // b/592508449
-			"cast.gx":             true, // b/592508449
-			"const01.gx":          true, // b/592508449
-			"const02.gx":          true, // b/592508449
-			"const03.gx":          true, // b/592508449
-			"const04.gx":          true, // b/592508449
-			"const05.gx":          true, // b/592508449
-			"const06.gx":          true, // b/592508449
-			"const07.gx":          true, // b/592508449
-			"const08.gx":          true, // b/592508449
-			"const09.gx":          true, // b/592508449
-			"const10.gx":          true, // b/592508449
-			"const11.gx":          true, // b/592508449
-			"generic1.gx":         true, // b/592508449
-			"grad_test.gx":        true, // b/592508449
-			"method.gx":           true, // b/592508449
-			"multiparamshared.gx": true, // b/592508449
-			"noduplication.gx":    true, // b/592508449
-			"setfor.gx":           true, // b/592508449
-			"vjpfunc.gx":          true, // b/592508449
-			"vjpfunc2.gx":         true, // b/592508449
-			"vjpfunc3.gx":         true, // b/592508449
-			"vjpfunc4.gx":         true, // b/592508449
+			"bool02.gx": true, // b/592507487
+			"bool03.gx": true, // b/592507487
+			"bool04.gx": true, // b/592507487
+			"bool05.gx": true, // b/592507487
+			"bool06.gx": true, // b/592507487
 		},
 	},
 	"math": {
 		sources: math.Sources,
 		skip: map[string]bool{
-			"clamp01.gx":  true, // b/597373891
-			"log_grad.gx": true, // b/592508449
-			"math.gx":     true, // b/592508094, b/597373891
+			"clamp01.gx": true, // b/597373891
+			"math.gx":    true, // b/592508094, b/597373891
 		},
 	},
 	"num": {
 		sources: num.Sources,
 		skip: map[string]bool{
 			"conv01.gx":             true, // b/597373357
-			"genericshapes.gx":      true, // b/592508449
 			"identity01.gx":         true, // b/597373891
 			"iota01.gx":             true, // b/597374029
 			"num_test.gx":           true, // b/592507487
-			"redmax_grad01.gx":      true, // b/592508449
 			"reduce01.gx":           true, // b/597373891
 			"reducewindow01.gx":     true, // b/597373357
 			"reverse01.gx":          true, // b/597373891
 			"selectandscatter01.gx": true, // b/597373357
-			"sum_grad01.gx":         true, // b/592508449
 			"vecmat_grad01.gx":      true, // b/592507487
 			"where01.gx":            true, // b/592507487
 		},
