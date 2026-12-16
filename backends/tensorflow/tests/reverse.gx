@@ -1,0 +1,47 @@
+package gxtftests
+
+import "num"
+
+func ReverseNoAxesFloat32[S []int](x [S...]float32) [S...]float32 {
+	return num.Reverse[[]int{}](x)
+}
+
+func ReverseNoAxesInt32[S []int](x [S...]int32) [S...]int32 {
+	return num.Reverse[[]int{}](x)
+}
+
+func ReverseAxis0BFloat16[S []int](x [S...]bfloat16) [S...]bfloat16 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Float32[S []int](x [S...]float32) [S...]float32 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Float64[S []int](x [S...]float64) [S...]float64 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Int32[S []int](x [S...]int32) [S...]int32 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Int64[S []int](x [S...]int64) [S...]int64 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Uint32[S []int](x [S...]uint32) [S...]uint32 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis0Uint64[S []int](x [S...]uint64) [S...]uint64 {
+	return num.Reverse[[]int{0}](x)
+}
+
+func ReverseAxis1Float32[M, N int](x [M][N]float32) [M][N]float32 {
+	return num.Reverse[[]int{1}](x)
+}
+
+func ReverseAxes01Float32[M, N int](x [M][N]float32) [M][N]float32 {
+	return num.Reverse[[]int{0, 1}](x)
+}

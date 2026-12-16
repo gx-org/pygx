@@ -1303,6 +1303,33 @@ func (f *Function) Identity(x compute.Value) (compute.Value, error) {
 	return pyelts.NewE(tf.Mod().CallS("identity", xEl.Obj))
 }
 
+// Reverse returns x with the values for the given dimensions reversed.
+func (f *Function) Reverse(x compute.Value, axes ...int) (compute.Value, error) {
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	rank := xShape.Rank()
+	seen := make([]bool, rank)
+	for _, axis := range axes {
+		if axis < 0 || axis >= rank {
+			return nil, errors.Errorf("Reverse: axis %d out of range for rank %d", axis, rank)
+		}
+		if seen[axis] {
+			return nil, errors.Errorf("Reverse: duplicate axis %d", axis)
+		}
+		seen[axis] = true
+	}
+	if len(axes) == 0 {
+		return f.Identity(x)
+	}
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallS("reverse", xEl.Obj, axes))
+}
+
 // ConvertDType of x to dtype.
 func (f *Function) ConvertDType(x compute.Value, dtype dtypes.DType) (compute.Value, error) {
 	xEl, err := pyelts.CastFrom(x)
