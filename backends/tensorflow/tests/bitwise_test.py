@@ -109,6 +109,66 @@ class TfBitwiseTest(tf.test.TestCase):
         self.assertEqual(result.dtype, tf.as_dtype(dtype))
         self.assertAllEqual(result, np.right_shift(lhs, rhs))
 
+  def _check_bitwise_not(self, numpy_dtype, tensor_dtype, gx_func, values):
+    base_array = np.array(values, dtype=numpy_dtype)
+    matrix = tf.constant(base_array.reshape(2, -1), dtype=tensor_dtype)
+    inputs = (
+        tf.constant(base_array, dtype=tensor_dtype),
+        matrix,
+        tf.constant(base_array[0], dtype=tensor_dtype),
+        tf.zeros((0,), dtype=tensor_dtype),
+    )
+    for tensor in inputs:
+      expected = np.invert(tensor.numpy())
+      for runner in (
+          gx_func,
+          tf.function(gx_func),
+          tf.function(gx_func, jit_compile=True),
+      ):
+        result = runner(tensor)
+        self.assertEqual(result.dtype, tensor_dtype)
+        self.assertEqual(result.shape, tensor.shape)
+        self.assertAllEqual(result, expected)
+
+    signature = [tf.TensorSpec(shape=[None, None], dtype=tensor_dtype)]
+    for jit_compile in (False, True):
+      compiled = tf.function(
+          gx_func, input_signature=signature, jit_compile=jit_compile
+      )
+      result = compiled(matrix)
+      self.assertEqual(result.dtype, tensor_dtype)
+      self.assertAllEqual(result, np.invert(matrix.numpy()))
+
+  def test_bitwise_not_signed_integers(self):
+    for numpy_dtype, tensor_dtype, gx_func in (
+        (np.int32, tf.int32, gxtftests.BitwiseNotInt32),
+        (np.int64, tf.int64, gxtftests.BitwiseNotInt64),
+    ):
+      with self.subTest(dtype=tensor_dtype.name):
+        dtype_info = np.iinfo(numpy_dtype)
+        values = [dtype_info.min, -8, -1, 0, 7, dtype_info.max]
+        self._check_bitwise_not(numpy_dtype, tensor_dtype, gx_func, values)
+
+  def test_bitwise_not_unsigned_integers(self):
+    uint32_values = [0, 7, 0x0F0F0F0F, 0x80000000, 0xAAAAAAAA, 0xFFFFFFFF]
+    uint64_values = [
+        0, 7, 0x0123456789ABCDEF, 0x8000000000000000,
+        0xAAAAAAAAAAAAAAAA, 0xFFFFFFFFFFFFFFFF,
+    ]
+    for numpy_dtype, tensor_dtype, gx_func, values in (
+        (np.uint32, tf.uint32, gxtftests.BitwiseNotUint32, uint32_values),
+        (np.uint64, tf.uint64, gxtftests.BitwiseNotUint64, uint64_values),
+    ):
+      with self.subTest(dtype=tensor_dtype.name):
+        self._check_bitwise_not(numpy_dtype, tensor_dtype, gx_func, values)
+
+  def test_bitwise_not_named_integer(self):
+    result = self._eval(
+        gxtftests.BitwiseNotNamedInt32, tf.constant(7, dtype=tf.int32)
+    )
+    self.assertEqual(result.dtype, tf.int32)
+    self.assertAllEqual(result, np.int32(-7))
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -64,3 +64,37 @@ func ShiftRightArithmeticInt32(y [4]int32) [4]int32 {
 func ShiftRightArithmeticInt64(y [4]int64) [4]int64 {
 	return [4]int64{-1, -5, -3, -14} >> y
 }
+
+type bitwiseNamedInt int32
+
+func bitwiseNamedAddOne(value bitwiseNamedInt) int32 {
+	return int32(value) + 1
+}
+
+// TODO(b/597689135): Consolidate the typed BitwiseNot* functions below into
+// BitwiseNot[T dtype.Ints, Shape []int].
+
+// BitwiseNotInt32 returns ^value for an arbitrary-shape int32 array.
+func BitwiseNotInt32[Shape []int](value [Shape...]int32) [Shape...]int32 {
+	return ^value
+}
+
+// BitwiseNotInt64 returns ^value for an arbitrary-shape int64 array.
+func BitwiseNotInt64[Shape []int](value [Shape...]int64) [Shape...]int64 {
+	return ^value
+}
+
+// BitwiseNotUint32 returns ^value for an arbitrary-shape uint32 array.
+func BitwiseNotUint32[Shape []int](value [Shape...]uint32) [Shape...]uint32 {
+	return ^value
+}
+
+// BitwiseNotUint64 returns ^value for an arbitrary-shape uint64 array.
+func BitwiseNotUint64[Shape []int](value [Shape...]uint64) [Shape...]uint64 {
+	return ^value
+}
+
+// BitwiseNotNamedInt32 verifies unary ^ preserves a named integer type.
+func BitwiseNotNamedInt32(value int32) int32 {
+	return bitwiseNamedAddOne(^bitwiseNamedInt(value))
+}

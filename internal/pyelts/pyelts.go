@@ -337,6 +337,9 @@ func (el *Element) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (en
 		// Python does not support overloading the not operator.
 		// The invert operator is used instead: it is the logical negation for arrays of booleans.
 		return el.call(env, "__invert__", typ)
+	case token.XOR:
+		val, err := env.Engine().Graph().BitwiseNot(el)
+		return fromBackend(val, err, typ)
 	default:
 		return nil, fmt.Errorf("unary operator %q for %T not implemented", expr.Src.Op, el)
 	}
