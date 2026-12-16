@@ -136,7 +136,6 @@ var testSuites = map[string]testSuite{
 		skip: map[string]bool{
 			"conv01.gx":             true, // b/597373357
 			"identity01.gx":         true, // b/597373891
-			"iota01.gx":             true, // b/597374029
 			"num_test.gx":           true, // b/592507487
 			"reduce01.gx":           true, // b/597373891
 			"reducewindow01.gx":     true, // b/597373357
