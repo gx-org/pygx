@@ -852,6 +852,15 @@ func (f *Function) Reshape(x compute.Value, dimensions ...int) (compute.Value, e
 	return pyelts.NewE(tf.Mod().CallS("reshape", xEl.Obj, dimensions))
 }
 
+// Identity returns an Op whose output is the same as its input.
+func (f *Function) Identity(x compute.Value) (compute.Value, error) {
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallS("identity", xEl.Obj))
+}
+
 // ConvertDType of x to dtype.
 func (f *Function) ConvertDType(x compute.Value, dtype dtypes.DType) (compute.Value, error) {
 	xEl, err := pyelts.CastFrom(x)
