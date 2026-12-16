@@ -938,11 +938,244 @@ func (f *Function) ConvertDType(x compute.Value, dtype dtypes.DType) (compute.Va
 	return pyelts.NewE(tf.Mod().CallS("cast", xEl.Obj, tfType))
 }
 
-// RNGBitGenerator generates the given shape filled with random bits using the Philox algorithm.
-func (f *Function) RNGBitGenerator(state compute.Value, shape shapes.Shape, algorithm compute.RNGAlgorithm) (newState compute.Value, values compute.Value, err error) {
-	if algorithm != compute.RNGDefault && algorithm != compute.RNGPhilox {
-		return nil, nil, errors.Wrapf(compute.ErrNotImplemented, "RNGBitGenerator algorithm %v not implemented for TensorFlow backend", algorithm)
+func (f *Function) splitUint64ToUint32(val, mask32, shift32 compute.Value) (lo, hi compute.Value, err error) {
+	lo64, err := f.BitwiseAnd(val, mask32)
+	if err != nil {
+		return nil, nil, err
 	}
+	lo, err = f.ConvertDType(lo64, dtypes.Uint32)
+	if err != nil {
+		return nil, nil, err
+	}
+	hi64, err := f.ShiftRightLogical(val, shift32)
+	if err != nil {
+		return nil, nil, err
+	}
+	hi, err = f.ConvertDType(hi64, dtypes.Uint32)
+	if err != nil {
+		return nil, nil, err
+	}
+	return lo, hi, nil
+}
+
+// rngThreeFry implements ThreeFry-2x32-20 using vectorized uint32/uint64
+// TensorFlow ops so eager, tf.function, and XLA execution produce bit-exact
+// results matching OpenXLA and GoMLX (TensorFlow's CPU kernel for
+// StatelessRandomUniformFullIntV2 rejects RNG_ALG_THREEFRY).
+func (f *Function) rngThreeFry(state compute.Value, shape shapes.Shape, wordsPerElem uint64) (compute.Value, compute.Value, error) {
+	stateShape, err := f.bld.OpShape(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	if stateShape.DType != dtypes.Uint64 || stateShape.Rank() != 1 || (stateShape.Dimensions[0] != 2 && stateShape.Dimensions[0] != shapes.DynamicDim) {
+		return nil, nil, errors.Errorf("RNGBitGenerator(three_fry): state must have shape [2]uint64, got %s", stateShape)
+	}
+	numElems := uint64(shape.Size())
+	numWords := numElems * wordsPerElem
+	if numWords == 0 {
+		dtype, err := tfDType(shape.DType)
+		if err != nil {
+			return nil, nil, err
+		}
+		empty, err := tf.Mod().CallS("zeros", shape.Dimensions, dtype)
+		if err != nil {
+			return nil, nil, err
+		}
+		return state, pyelts.New(empty), nil
+	}
+
+	stateEl, err := pyelts.CastFrom(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	key64Obj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{0}, []int{1})
+	if err != nil {
+		return nil, nil, err
+	}
+	baseCounterObj, err := tf.Mod().CallS("slice", stateEl.Obj, []int{1}, []int{1})
+	if err != nil {
+		return nil, nil, err
+	}
+	key64 := compute.Value(pyelts.New(key64Obj))
+	baseCounter := compute.Value(pyelts.New(baseCounterObj))
+
+	mask32, err := f.Constant([]uint64{0xFFFFFFFF})
+	if err != nil {
+		return nil, nil, err
+	}
+	shift32, err := f.Constant([]uint64{32})
+	if err != nil {
+		return nil, nil, err
+	}
+	key0, key1, err := f.splitUint64ToUint32(key64, mask32, shift32)
+	if err != nil {
+		return nil, nil, err
+	}
+	parity, err := f.Constant([]uint32{0x1BD11BDA})
+	if err != nil {
+		return nil, nil, err
+	}
+	key01, err := f.BitwiseXor(key0, key1)
+	if err != nil {
+		return nil, nil, err
+	}
+	key2, err := f.BitwiseXor(key01, parity)
+	if err != nil {
+		return nil, nil, err
+	}
+	ks := [3]compute.Value{key0, key1, key2}
+
+	numBlocks := (numWords + 1) / 2
+	int64Type, err := tfDType(dtypes.Int64)
+	if err != nil {
+		return nil, nil, err
+	}
+	// TensorFlow's CPU Range kernel does not support uint64; generate int64
+	// offsets and cast to uint64.
+	offsetsI64, err := tf.Mod().CallS("range", 0, int(numBlocks), 1, int64Type)
+	if err != nil {
+		return nil, nil, err
+	}
+	offsets, err := f.ConvertDType(pyelts.New(offsetsI64), dtypes.Uint64)
+	if err != nil {
+		return nil, nil, err
+	}
+	counters, err := f.Add(baseCounter, offsets)
+	if err != nil {
+		return nil, nil, err
+	}
+	c0, c1, err := f.splitUint64ToUint32(counters, mask32, shift32)
+	if err != nil {
+		return nil, nil, err
+	}
+	x0, err := f.Add(c0, ks[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	x1, err := f.Add(c1, ks[1])
+	if err != nil {
+		return nil, nil, err
+	}
+
+	rotations := [8]uint32{13, 15, 26, 6, 17, 29, 16, 24}
+	var rotLeft, rotRight [8]compute.Value
+	for i, rot := range rotations {
+		if rotLeft[i], err = f.Constant([]uint32{rot}); err != nil {
+			return nil, nil, err
+		}
+		if rotRight[i], err = f.Constant([]uint32{32 - rot}); err != nil {
+			return nil, nil, err
+		}
+	}
+	for r := range 20 {
+		if x0, err = f.Add(x0, x1); err != nil {
+			return nil, nil, err
+		}
+		shl, err := f.ShiftLeft(x1, rotLeft[r%8])
+		if err != nil {
+			return nil, nil, err
+		}
+		shr, err := f.ShiftRightLogical(x1, rotRight[r%8])
+		if err != nil {
+			return nil, nil, err
+		}
+		rotated, err := f.BitwiseOr(shl, shr)
+		if err != nil {
+			return nil, nil, err
+		}
+		if x1, err = f.BitwiseXor(rotated, x0); err != nil {
+			return nil, nil, err
+		}
+		if (r+1)%4 == 0 {
+			inj := (r + 1) / 4
+			if x0, err = f.Add(x0, ks[inj%3]); err != nil {
+				return nil, nil, err
+			}
+			injConst, err := f.Constant([]uint32{uint32(inj)})
+			if err != nil {
+				return nil, nil, err
+			}
+			if x1, err = f.Add(x1, ks[(inj+1)%3]); err != nil {
+				return nil, nil, err
+			}
+			if x1, err = f.Add(x1, injConst); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+
+	var values compute.Value
+	switch shape.DType {
+	case dtypes.Uint64:
+		lo64, err := f.ConvertDType(x0, dtypes.Uint64)
+		if err != nil {
+			return nil, nil, err
+		}
+		hi64, err := f.ConvertDType(x1, dtypes.Uint64)
+		if err != nil {
+			return nil, nil, err
+		}
+		hiShifted, err := f.ShiftLeft(hi64, shift32)
+		if err != nil {
+			return nil, nil, err
+		}
+		packed, err := f.BitwiseOr(lo64, hiShifted)
+		if err != nil {
+			return nil, nil, err
+		}
+		if values, err = f.Reshape(packed, shape.Dimensions...); err != nil {
+			return nil, nil, err
+		}
+	case dtypes.Uint32:
+		x0El, err := pyelts.CastFrom(x0)
+		if err != nil {
+			return nil, nil, err
+		}
+		x1El, err := pyelts.CastFrom(x1)
+		if err != nil {
+			return nil, nil, err
+		}
+		stackedObj, err := tf.Mod().CallS("stack", []*gopy.Object{x0El.Obj, x1El.Obj}, 1)
+		if err != nil {
+			return nil, nil, err
+		}
+		flat, err := f.Reshape(pyelts.New(stackedObj), int(numBlocks*2))
+		if err != nil {
+			return nil, nil, err
+		}
+		if numBlocks*2 > numElems {
+			flatEl, err := pyelts.CastFrom(flat)
+			if err != nil {
+				return nil, nil, err
+			}
+			slicedObj, err := tf.Mod().CallS("slice", flatEl.Obj, []int{0}, []int{int(numElems)})
+			if err != nil {
+				return nil, nil, err
+			}
+			flat = pyelts.New(slicedObj)
+		}
+		if values, err = f.Reshape(flat, shape.Dimensions...); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	delta, err := f.Constant([]uint64{numBlocks}, 1)
+	if err != nil {
+		return nil, nil, err
+	}
+	newCounter, err := f.Add(baseCounter, delta)
+	if err != nil {
+		return nil, nil, err
+	}
+	newState, err := f.Concatenate(0, key64, newCounter)
+	if err != nil {
+		return nil, nil, err
+	}
+	return newState, values, nil
+}
+
+// RNGBitGenerator generates the given shape filled with random bits using the requested algorithm.
+func (f *Function) RNGBitGenerator(state compute.Value, shape shapes.Shape, algorithm compute.RNGAlgorithm) (newState compute.Value, values compute.Value, err error) {
 	if shape.IsDynamic() {
 		return nil, nil, errors.Errorf("RNGBitGenerator does not support dynamic shape %s", shape)
 	}
@@ -954,6 +1187,14 @@ func (f *Function) RNGBitGenerator(state compute.Value, shape shapes.Shape, algo
 		wordsPerElem = 2
 	default:
 		return nil, nil, errors.Errorf("RNGBitGenerator: unsupported dtype %v for TensorFlow backend", shape.DType)
+	}
+	switch algorithm {
+	case compute.RNGDefault, compute.RNGPhilox:
+		// Handled below using StatelessRandomUniformFullIntV2.
+	case compute.RNGThreeFry:
+		return f.rngThreeFry(state, shape, wordsPerElem)
+	default:
+		return nil, nil, errors.Wrapf(compute.ErrNotImplemented, "RNGBitGenerator algorithm %v not implemented for TensorFlow backend", algorithm)
 	}
 	stateEl, err := pyelts.CastFrom(state)
 	if err != nil {
