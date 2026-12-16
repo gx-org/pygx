@@ -374,6 +374,15 @@ func (f *Function) Min(lhs compute.Value, rhs compute.Value) (compute.Value, err
 	return binaryMathOp("minimum", lhs, rhs)
 }
 
+// Clamp returns the element-wise clamping of x to the range [min, max].
+func (f *Function) Clamp(min, x, max compute.Value) (compute.Value, error) {
+	clampedLow, err := f.Max(min, x)
+	if err != nil {
+		return nil, err
+	}
+	return f.Min(clampedLow, max)
+}
+
 // Pow returns the Op that represents the output of the corresponding operation.
 func (f *Function) Pow(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
 	lhsShape, err := f.bld.OpShape(lhs)

@@ -1,0 +1,55 @@
+package gxtftests
+
+import "math"
+
+func ClampBFloat16[S []int](lo, x, hi [S...]bfloat16) [S...]bfloat16 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampFloat32[S []int](lo, x, hi [S...]float32) [S...]float32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampFloat64[S []int](lo, x, hi [S...]float64) [S...]float64 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampInt32[S []int](lo, x, hi [S...]int32) [S...]int32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampInt64[S []int](lo, x, hi [S...]int64) [S...]int64 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampUint32[S []int](lo, x, hi [S...]uint32) [S...]uint32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampUint64[S []int](lo, x, hi [S...]uint64) [S...]uint64 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarBoundsFloat32[S []int](lo float32, x [S...]float32, hi float32) [S...]float32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarLowerFloat64[S []int](lo float64, x, hi [S...]float64) [S...]float64 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarUpperInt32[S []int](lo, x [S...]int32, hi int32) [S...]int32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarXArrayBoundsInt32[S []int](lo [S...]int32, x int32, hi [S...]int32) [S...]int32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarXArrayLowerFloat32[S []int](lo [S...]float32, x, hi float32) [S...]float32 {
+	return math.Clip(x, lo, hi)
+}
+
+func ClampScalarXArrayUpperFloat32[S []int](lo, x float32, hi [S...]float32) [S...]float32 {
+	return math.Clip(x, lo, hi)
+}
