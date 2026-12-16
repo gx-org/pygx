@@ -770,9 +770,24 @@ func (f *Function) Iota(shape shapes.Shape, iotaAxis int) (compute.Value, error)
 	if err != nil {
 		return nil, err
 	}
-	x, err := tf.Mod().CallS("range", 0, shape.Dimensions[iotaAxis], 1, dtype)
+	rangeDType := dtype
+	if shape.DType.IsUnsigned() {
+		// TensorFlow's CPU/GPU Range kernels omit unsigned integer dtypes; build
+		// the 1D ramp in int64 and cast to the target unsigned dtype.
+		rangeDType, err = tfDType(dtypes.Int64)
+		if err != nil {
+			return nil, err
+		}
+	}
+	x, err := tf.Mod().CallS("range", 0, shape.Dimensions[iotaAxis], 1, rangeDType)
 	if err != nil {
 		return nil, err
+	}
+	if shape.DType.IsUnsigned() {
+		x, err = tf.Mod().CallS("cast", x, dtype)
+		if err != nil {
+			return nil, err
+		}
 	}
 	reshapeDims := make([]int, shape.Rank())
 	for i := range reshapeDims {

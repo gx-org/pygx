@@ -53,6 +53,67 @@ class TfIotaTest(tf.test.TestCase):
         result, np.broadcast_to(np.arange(3).reshape(1, 3), [4, 3])
     )
 
+  def test_unsigned_1d(self):
+    for np_dtype, tf_dtype, gx_func in (
+        (np.uint32, tf.uint32, gxtftests.IotaUint32),
+        (np.uint64, tf.uint64, gxtftests.IotaUint64),
+    ):
+      with self.subTest(dtype=tf_dtype.name):
+        result = self._eval(gx_func)
+        self.assertEqual(result.dtype, tf_dtype)
+        self.assertAllEqual(result, np.arange(5, dtype=np_dtype))
+
+  def test_unsigned_empty(self):
+    for tf_dtype, gx_func in (
+        (tf.uint32, gxtftests.IotaUint32Empty),
+        (tf.uint64, gxtftests.IotaUint64Empty),
+    ):
+      with self.subTest(dtype=tf_dtype.name):
+        result = self._eval(gx_func)
+        self.assertEqual(result.dtype, tf_dtype)
+        self.assertAllEqual(result.shape, [0])
+
+  def test_unsigned_multi_axis(self):
+    cases = (
+        (
+            "uint32_axis0",
+            tf.uint32,
+            gxtftests.IotaUint32Axis0,
+            np.broadcast_to(
+                np.arange(4, dtype=np.uint32).reshape(4, 1), [4, 3]
+            ),
+        ),
+        (
+            "uint32_axis1",
+            tf.uint32,
+            gxtftests.IotaUint32Axis1,
+            np.broadcast_to(
+                np.arange(3, dtype=np.uint32).reshape(1, 3), [2, 3]
+            ),
+        ),
+        (
+            "uint64_axis0",
+            tf.uint64,
+            gxtftests.IotaUint64Axis0,
+            np.broadcast_to(
+                np.arange(4, dtype=np.uint64).reshape(4, 1), [4, 3]
+            ),
+        ),
+        (
+            "uint64_axis1",
+            tf.uint64,
+            gxtftests.IotaUint64Axis1,
+            np.broadcast_to(
+                np.arange(3, dtype=np.uint64).reshape(1, 3), [2, 3]
+            ),
+        ),
+    )
+    for name, tf_dtype, gx_func, expected in cases:
+      with self.subTest(case=name):
+        result = self._eval(gx_func)
+        self.assertEqual(result.dtype, tf_dtype)
+        self.assertAllEqual(result, expected)
+
 
 if __name__ == "__main__":
   absltest.main()

@@ -21,3 +21,43 @@ func IotaAxis0() [4][3]int64 {
 func IotaAxis1() [4][3]int64 {
 	return num.Iota[[]int{4, 3}, int64](1)
 }
+
+// IotaUint32 returns {0, 1, 2, 3, 4} as uint32.
+func IotaUint32() [5]uint32 {
+	return num.Iota[[]int{5}, uint32](0)
+}
+
+// IotaUint32Empty returns an empty uint32 array.
+func IotaUint32Empty() [0]uint32 {
+	return num.Iota[[]int{0}, uint32](0)
+}
+
+// IotaUint32Axis0 returns a [4][3]uint32 array incremented along axis 0.
+func IotaUint32Axis0() [4][3]uint32 {
+	return num.Iota[[]int{4, 3}, uint32](0)
+}
+
+// IotaUint32Axis1 returns a [2][3]uint32 array incremented along axis 1.
+func IotaUint32Axis1() [2][3]uint32 {
+	return num.Iota[[]int{2, 3}, uint32](1)
+}
+
+// IotaUint64 returns {0, 1, 2, 3, 4} as uint64.
+func IotaUint64() [5]uint64 {
+	return num.Iota[[]int{5}, uint64](0)
+}
+
+// IotaUint64Empty returns an empty uint64 array.
+func IotaUint64Empty() [0]uint64 {
+	return num.Iota[[]int{0}, uint64](0)
+}
+
+// IotaUint64Axis0 returns a [4][3]uint64 array incremented along axis 0.
+func IotaUint64Axis0() [4][3]uint64 {
+	return num.Iota[[]int{4, 3}, uint64](0)
+}
+
+// IotaUint64Axis1 returns a [2][3]uint64 array incremented along axis 1.
+func IotaUint64Axis1() [2][3]uint64 {
+	return num.Iota[[]int{2, 3}, uint64](1)
+}
