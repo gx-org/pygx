@@ -1,8 +1,9 @@
-"""Test GX floating-point math.Pow with a TensorFlow backend.
+"""Test GX math.Pow with a TensorFlow backend.
 
-Covers float32, float64, and bfloat16 across eager, tf.function, and XLA
-execution, including NaN, +/-Inf, +/-0 sign bits, scalar/array broadcasting,
-dynamic shapes, compile-time constants, and tf.GradientTape gradients.
+Covers float32, float64, bfloat16, uint32, and uint64 across eager,
+tf.function, and XLA execution, including NaN, +/-Inf, +/-0 sign bits, large
+unsigned exponents, scalar/array broadcasting, dynamic shapes, compile-time
+constants, and tf.GradientTape gradients.
 """
 
 from absl.testing import absltest
@@ -111,6 +112,23 @@ _FLOAT_POW_FUNCTIONS = (
     (tf.float64, gxtftests.PowFloat64),
     (tf.bfloat16, gxtftests.PowBFloat16),
 )
+_UNSIGNED_INT_POW_FUNCTIONS = (
+    (np.uint32, tf.uint32, gxtftests.PowUint32),
+    (np.uint64, tf.uint64, gxtftests.PowUint64),
+)
+
+
+def _expected_unsigned_pow(
+    bases: np.ndarray, exponents: np.ndarray, np_dtype: type[np.unsignedinteger]
+) -> np.ndarray:
+  modulus = 1 << np.iinfo(np_dtype).bits
+  broadcast_bases, broadcast_exponents = np.broadcast_arrays(bases, exponents)
+  output = np.empty(broadcast_bases.shape, dtype=np_dtype)
+  for index in np.ndindex(broadcast_bases.shape):
+    base_value = int(broadcast_bases[index])
+    exponent_value = int(broadcast_exponents[index])
+    output[index] = np_dtype(pow(base_value, exponent_value, modulus))
+  return output
 
 
 class TfPowTest(tf.test.TestCase):
@@ -388,6 +406,176 @@ class TfPowTest(tf.test.TestCase):
           "cannot use array of shape rank 1 as scalar or array of shape rank 2",
       ):
         runner(vector_base[:2], matrix_base)
+
+  def _check_unsigned_dynamic_pow(
+      self,
+      *,
+      gx_function,
+      np_dtype: type[np.unsignedinteger],
+      tf_dtype: tf.DType,
+      dynamic_bases: list[list[int]],
+      dynamic_exponents: list[list[int]],
+  ):
+    input_signature = [
+        tf.TensorSpec(shape=[None, 2], dtype=tf_dtype),
+        tf.TensorSpec(shape=[None, 2], dtype=tf_dtype),
+    ]
+
+    for base_values, exponent_values in (
+        (dynamic_bases, dynamic_exponents),
+        (np.zeros((0, 2), dtype=np_dtype), np.zeros((0, 2), dtype=np_dtype)),
+    ):
+      dynamic_base_array = tf.constant(base_values, dtype=tf_dtype)
+      dynamic_exponent_array = tf.constant(exponent_values, dtype=tf_dtype)
+      dynamic_expected = _expected_unsigned_pow(
+          dynamic_base_array.numpy(), dynamic_exponent_array.numpy(), np_dtype
+      )
+      for runner in (
+          tf.function(gx_function, input_signature=input_signature),
+          tf.function(
+              gx_function, input_signature=input_signature, jit_compile=True
+          ),
+      ):
+        result = runner(dynamic_base_array, dynamic_exponent_array)
+        self.assertEqual(result.dtype, tf_dtype)
+        self.assertEqual(result.shape, dynamic_expected.shape)
+        self.assertAllEqual(result, dynamic_expected)
+
+  def test_pow_unsigned_integers(self):
+    for np_dtype, tf_dtype, gx_function in _UNSIGNED_INT_POW_FUNCTIONS:
+      with self.subTest(dtype=tf_dtype.name):
+        info = np.iinfo(np_dtype)
+        high_bit = 1 << (info.bits - 1)
+        bases = np.array(
+            [0, 0, 7, 1, 2, 3, 2, 2, 3, 3, 5, 4, 6, 3, info.max],
+            dtype=np_dtype,
+        )
+        exponents = np.array(
+            [
+                0,
+                5,
+                0,
+                info.max,
+                3,
+                5,
+                info.bits,
+                64,
+                64,
+                high_bit,
+                high_bit + 1,
+                high_bit,
+                65,
+                info.max,
+                info.max,
+            ],
+            dtype=np_dtype,
+        )
+        inputs = (
+            (
+                tf.constant(bases, dtype=tf_dtype),
+                tf.constant(exponents, dtype=tf_dtype),
+            ),
+            (
+                tf.constant(bases[:4].reshape(1, 2, 2), dtype=tf_dtype),
+                tf.constant(exponents[:4].reshape(1, 2, 2), dtype=tf_dtype),
+            ),
+            (
+                tf.constant(bases[0], dtype=tf_dtype),
+                tf.constant(exponents[0], dtype=tf_dtype),
+            ),
+            (
+                tf.zeros((2, 0, 5), dtype=tf_dtype),
+                tf.zeros((2, 0, 5), dtype=tf_dtype),
+            ),
+        )
+        for base_tensor, exponent_tensor in inputs:
+          expected = _expected_unsigned_pow(
+              base_tensor.numpy(), exponent_tensor.numpy(), np_dtype
+          )
+          for result in self._run_modes(
+              gx_function, base_tensor, exponent_tensor
+          ):
+            self.assertAllEqual(result, expected)
+
+        self._check_unsigned_dynamic_pow(
+            gx_function=gx_function,
+            np_dtype=np_dtype,
+            tf_dtype=tf_dtype,
+            dynamic_bases=[[2, 3], [4, 5]],
+            dynamic_exponents=[[3, 64], [high_bit, high_bit + 1]],
+        )
+
+  def test_pow_unsigned_scalar_broadcast_and_constants(self):
+    uint64_array = tf.constant([[0, 1], [3, 6]], dtype=tf.uint64)
+    uint64_large_exponent = tf.constant(64, dtype=tf.uint64)
+    for operation, arguments, expected_output in (
+        (
+            gxtftests.PowArrayScalarUint64,
+            (uint64_array, uint64_large_exponent),
+            np.array([[0, 1], [pow(3, 64, 1 << 64), 0]], dtype=np.uint64),
+        ),
+        (
+            gxtftests.PowScalarArrayUint64,
+            (
+                tf.constant(3, dtype=tf.uint64),
+                tf.constant([0, 1, 64, (1 << 63) + 1], dtype=tf.uint64),
+            ),
+            np.array(
+                [1, 3, pow(3, 64, 1 << 64), pow(3, (1 << 63) + 1, 1 << 64)],
+                dtype=np.uint64,
+            ),
+        ),
+        (
+            gxtftests.PowArrayScalarUint64,
+            (tf.zeros((2, 0, 5), dtype=tf.uint64), uint64_large_exponent),
+            np.zeros((2, 0, 5), dtype=np.uint64),
+        ),
+        (
+            gxtftests.PowConstantUint64,
+            (),
+            np.uint64(pow(3, 64, 1 << 64)),
+        ),
+    ):
+      for result in self._evaluate_modes(operation, *arguments):
+        self.assertEqual(result.dtype, tf.uint64)
+        self.assertAllEqual(result, expected_output)
+
+    for gx_function, array_values, scalar_value, scalar_on_left in (
+        (gxtftests.PowArrayScalarUint64, [[0, 1], [3, 6]], 64, False),
+        (
+            gxtftests.PowScalarArrayUint64,
+            [[0, 1], [64, (1 << 63) + 1]],
+            3,
+            True,
+        ),
+    ):
+      array_spec = tf.TensorSpec(shape=[None, 2], dtype=tf.uint64)
+      scalar_spec = tf.TensorSpec(shape=[], dtype=tf.uint64)
+      input_signature = (
+          [scalar_spec, array_spec]
+          if scalar_on_left
+          else [array_spec, scalar_spec]
+      )
+      dynamic_array = tf.constant(array_values, dtype=tf.uint64)
+      dynamic_scalar = tf.constant(scalar_value, dtype=tf.uint64)
+      arguments = (
+          (dynamic_scalar, dynamic_array)
+          if scalar_on_left
+          else (dynamic_array, dynamic_scalar)
+      )
+      expected = _expected_unsigned_pow(
+          arguments[0].numpy(), arguments[1].numpy(), np.uint64
+      )
+      for runner in (
+          tf.function(gx_function, input_signature=input_signature),
+          tf.function(
+              gx_function, input_signature=input_signature, jit_compile=True
+          ),
+      ):
+        result = runner(*arguments)
+        self.assertEqual(result.dtype, tf.uint64)
+        self.assertEqual(result.shape, expected.shape)
+        self.assertAllEqual(result, expected)
 
 
 if __name__ == "__main__":

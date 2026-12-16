@@ -17,6 +17,7 @@ package tensorflow
 import (
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
@@ -383,6 +384,82 @@ func (f *Function) Clamp(min, x, max compute.Value) (compute.Value, error) {
 	return f.Min(clampedLow, max)
 }
 
+var (
+	powUintFunctionOnce  sync.Once
+	powUintFunction      *gopy.Object
+	powUintFunctionError error
+)
+
+func getPowUintFunction() (*gopy.Object, error) {
+	powUintFunctionOnce.Do(func() {
+		builtins, err := gopy.Import("builtins")
+		if err != nil {
+			powUintFunctionError = err
+			return
+		}
+		namespace, err := builtins.CallS("dict")
+		if err != nil {
+			powUintFunctionError = err
+			return
+		}
+		if _, err := namespace.CallS("__setitem__", "tf", tf.Mod().Object); err != nil {
+			powUintFunctionError = err
+			return
+		}
+		const powUintSource = `
+def _gx_pow_uint(lhs, rhs):
+  zero_lhs = tf.zeros_like(lhs)
+  zero_rhs = tf.zeros_like(rhs)
+  base = tf.math.add(lhs, zero_rhs)
+  exponent = tf.math.add(rhs, zero_lhs)
+  zero = tf.constant(0, dtype=base.dtype)
+  one = tf.constant(1, dtype=base.dtype)
+  accumulator = tf.math.add(tf.zeros_like(base), one)
+  def condition(accumulated, current_base, current_exponent):
+    del accumulated, current_base
+    return tf.math.reduce_any(tf.math.not_equal(current_exponent, zero))
+  def body(accumulated, current_base, current_exponent):
+    has_bit = tf.math.not_equal(
+        tf.bitwise.bitwise_and(current_exponent, one), zero
+    )
+    accumulated = tf.where(
+        has_bit, tf.math.multiply(accumulated, current_base), accumulated
+    )
+    current_base = tf.math.multiply(current_base, current_base)
+    current_exponent = tf.bitwise.right_shift(current_exponent, one)
+    return accumulated, current_base, current_exponent
+  return tf.while_loop(condition, body, [accumulator, base, exponent])[0]
+`
+		if _, err := builtins.CallS("exec", powUintSource, namespace); err != nil {
+			powUintFunctionError = err
+			return
+		}
+		powUintFunction, powUintFunctionError = namespace.CallS("__getitem__", "_gx_pow_uint")
+	})
+	return powUintFunction, powUintFunctionError
+}
+
+// powUnsigned computes unsigned integer exponentiation via tf.while_loop.
+// TensorFlow's Pow OpDef omits uint32 and uint64, and XLA CPU's integer Pow
+// expansion truncates exponents to 6 bits for odd bases with exponents >= 64.
+// Pre-broadcasting lhs and rhs keeps shapes uniform for scalars, empty
+// tensors, and dynamic dimensions across eager, tf.function, and XLA execution.
+func powUnsigned(lhs, rhs compute.Value) (compute.Value, error) {
+	lhsElement, err := pyelts.CastFrom(lhs)
+	if err != nil {
+		return nil, err
+	}
+	rhsElement, err := pyelts.CastFrom(rhs)
+	if err != nil {
+		return nil, err
+	}
+	powFunction, err := getPowUintFunction()
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(powFunction.Call(lhsElement.Obj, rhsElement.Obj))
+}
+
 // Pow returns the Op that represents the output of the corresponding operation.
 func (f *Function) Pow(lhs compute.Value, rhs compute.Value) (compute.Value, error) {
 	lhsShape, err := f.bld.OpShape(lhs)
@@ -396,11 +473,14 @@ func (f *Function) Pow(lhs compute.Value, rhs compute.Value) (compute.Value, err
 	if lhsShape.DType != rhsShape.DType {
 		return nil, errors.Errorf("Pow: mismatched input dtypes %s and %s", lhsShape.DType, rhsShape.DType)
 	}
-	if !lhsShape.DType.IsFloat() {
-		// TODO(b/592508094): Support signed and unsigned integer Pow.
-		return nil, errors.Wrapf(compute.ErrNotImplemented, "Pow: dtype %s not implemented for builder %T", lhsShape.DType, f.bld)
+	if lhsShape.DType.IsFloat() {
+		return binaryMathOp("pow", lhs, rhs)
 	}
-	return binaryMathOp("pow", lhs, rhs)
+	if lhsShape.DType == dtypes.Uint32 || lhsShape.DType == dtypes.Uint64 {
+		return powUnsigned(lhs, rhs)
+	}
+	// TODO(b/592508094): Support signed integer Pow.
+	return nil, errors.Wrapf(compute.ErrNotImplemented, "Pow: dtype %s not implemented for builder %T", lhsShape.DType, f.bld)
 }
 
 // Equal performs element-wise equality check, returns boolean results with the same dimensions as input.
