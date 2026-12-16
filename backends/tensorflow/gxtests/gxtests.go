@@ -31,6 +31,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gx-org/gx/build/ir"
@@ -133,4 +134,38 @@ func testTensorFlowBackend(t *testing.T) {
 			}
 		})
 	}
+	t.Run("GatherValidation", func(t *testing.T) {
+		fn := (&tensorflow.Backend{}).Builder("gather_validation").Main()
+		operand, err := fn.Constant([]float32{1, 2, 3, 4, 5, 6, 7, 8}, 2, 2, 2)
+		if err != nil {
+			t.Fatalf("Constant(operand) failed: %v", err)
+		}
+		indices, err := fn.Constant([]int32{0, 1}, 2, 1)
+		if err != nil {
+			t.Fatalf("Constant(indices) failed: %v", err)
+		}
+		for _, tc := range []struct {
+			name             string
+			offsetOutputAxes []int
+			wantErrSubstr    string
+		}{
+			{
+				name:             "duplicate_offset_output_axes",
+				offsetOutputAxes: []int{0, 0},
+				wantErrSubstr:    "invalid or duplicate offsetOutputAxis",
+			},
+			{
+				name:             "wrong_length_offset_output_axes",
+				offsetOutputAxes: []int{0},
+				wantErrSubstr:    "offsetOutputAxes",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := fn.Gather(operand, indices, 1, tc.offsetOutputAxes, []int{0}, []int{0}, []int{1, 2, 2}, false)
+				if err == nil || !strings.Contains(err.Error(), tc.wantErrSubstr) {
+					t.Errorf("Gather() err = %v, want substring %q", err, tc.wantErrSubstr)
+				}
+			})
+		}
+	})
 }

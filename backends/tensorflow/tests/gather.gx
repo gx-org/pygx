@@ -53,3 +53,8 @@ func GatherSlicesScalarIndices(operand2D [3][3]float32, operand1D [4]float32, in
 func GatherSlicesMiddleIndexVectorAxis(operand [3][4]int32, startIndices [2][2][2]int32) [2][2]int32 {
 	return shape.GatherSlices[1, []int{}, []int{0, 1}, []int{0, 1}, []int{1, 1}, false](operand, startIndices)
 }
+
+// GatherSlicesIndexVectorAxisZeroAndLeadingOffset places offset axis 0 before batch axis 1.
+func GatherSlicesIndexVectorAxisZeroAndLeadingOffset(operand [4][3]float32, startIndices [1][2]int32) [3][2]float32 {
+	return shape.GatherSlices[0, []int{0}, []int{0}, []int{0}, []int{1, 3}, false](operand, startIndices)
+}

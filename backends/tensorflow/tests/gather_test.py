@@ -223,6 +223,19 @@ class TfGatherTest(tf.test.TestCase):
         ),
     )
 
+  def test_gather_slices_offset_axes(self):
+    operand_4x3 = tf.constant(
+        [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]], dtype=tf.float32
+    )
+    self.assertAllEqual(
+        np.array([[10, 4], [11, 5], [12, 6]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesIndexVectorAxisZeroAndLeadingOffset,
+            operand_4x3,
+            tf.constant([[3, 1]], dtype=tf.int32),
+        ),
+    )
+
 
 if __name__ == "__main__":
   absltest.main()

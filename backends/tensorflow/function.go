@@ -499,6 +499,15 @@ func clampIndicesToWindow(indices, axisDims, windowDims, tfTargetType *gopy.Obje
 	return tfmath.Mod().CallS("maximum", clampedMax, zero)
 }
 
+func isIdentityPermutation(permutation []int) bool {
+	for index, axis := range permutation {
+		if axis != index {
+			return false
+		}
+	}
+	return true
+}
+
 func normalizeGatherStartIndices(indicesObj *gopy.Object, indicesRank, indexVectorAxis int) (*gopy.Object, error) {
 	if indexVectorAxis == indicesRank {
 		return tf.Mod().CallS("expand_dims", indicesObj, -1)
@@ -568,10 +577,13 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if len(offsetOutputAxes) != len(sliceSizes)-k {
 		return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v for operand rank %d", offsetOutputAxes, len(sliceSizes))
 	}
-	for i, axis := range offsetOutputAxes {
-		if axis != batchRank+i {
-			return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v (want %d..%d)", offsetOutputAxes, batchRank, batchRank+len(offsetOutputAxes)-1)
+	outputRank := batchRank + len(offsetOutputAxes)
+	offsetSeen := make([]bool, outputRank)
+	for _, axis := range offsetOutputAxes {
+		if axis < 0 || axis >= outputRank || offsetSeen[axis] {
+			return nil, errors.Errorf("Gather: invalid or duplicate offsetOutputAxis %d for output rank %d", axis, outputRank)
 		}
+		offsetSeen[axis] = true
 	}
 	indicesObj, err := normalizeGatherStartIndices(indicesEl.Obj, indicesRank, indexVectorAxis)
 	if err != nil {
@@ -605,17 +617,41 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
+	var gathered *gopy.Object
 	if k == 1 {
 		// Use tf.gather for single-axis indexing so rank-0 outputs have valid
 		// gradients (tf.gather_nd's ScatterNd gradient rejects scalar updates)
 		// and zero-sized trailing dimensions work on CPU.
-		squeezedIndices, err := tf.Mod().CallS("squeeze", clampedIndices, []int{-1})
+		var squeezedIndices *gopy.Object
+		squeezedIndices, err = tf.Mod().CallS("squeeze", clampedIndices, []int{-1})
 		if err != nil {
 			return nil, err
 		}
-		return pyelts.NewE(tf.Mod().CallS("gather", opEl.Obj, squeezedIndices))
+		gathered, err = tf.Mod().CallS("gather", opEl.Obj, squeezedIndices)
+	} else {
+		gathered, err = tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices)
 	}
-	return pyelts.NewE(tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices))
+	if err != nil {
+		return nil, err
+	}
+	outputPermutation := slices.Repeat([]int{-1}, outputRank)
+	for offsetIndex, outputAxis := range offsetOutputAxes {
+		outputPermutation[outputAxis] = batchRank + offsetIndex
+	}
+	batchCursor := 0
+	for outputAxis := range outputRank {
+		if outputPermutation[outputAxis] < 0 {
+			outputPermutation[outputAxis] = batchCursor
+			batchCursor++
+		}
+	}
+	if !isIdentityPermutation(outputPermutation) {
+		gathered, err = tf.Mod().CallS("transpose", gathered, outputPermutation)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return pyelts.New(gathered), nil
 }
 
 func stackStartIndices(bld *Builder, startIndices []compute.Value) (*gopy.Object, dtypes.DType, error) {
