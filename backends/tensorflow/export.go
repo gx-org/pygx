@@ -14,7 +14,7 @@
 
 package tensorflow
 
-// #include "third_party/gxlang/gx/golang/binder/cgx/cgx.h"
+// #include <gxdeps/github.com/gx-org/gx/golang/binder/cgx/cgx.h>
 import "C"
 
 import (
@@ -26,7 +26,7 @@ import (
 // gxtf_runtime returns a new GX runtime with a TensorFlow backend.
 //
 // The function is called from Python using ctypes
-// (see third_party/gxlang/pygx/backends/tensorflow/gxtf.py).
+// (see github.com/gx-org/pygx/backends/tensorflow/gxtf.py).
 //
 //export gxtf_runtime
 func gxtf_runtime() C.struct_cgx_runtime_new_result {

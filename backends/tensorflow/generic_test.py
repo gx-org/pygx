@@ -14,7 +14,7 @@
 
 """Test GX generic functions with a TensorFlow backend.
 
-Ported from third_party/gxlang/gx/golang/tests/genericstest/genericstest.go.
+Ported from github.com/gx-org/gx/golang/tests/genericstest/genericstest.go.
 
 Generic parameters that cannot be inferred from the arguments are set with
 spec. The values of the other generic parameters are inferred from the
@@ -25,8 +25,8 @@ from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
+from pygx import dyngx
+from pygx.backends.tensorflow import gxtf
 
 _GENERICS_PACKAGE = (
     "github.com/gx-org/gx/tests/bindings/generics"

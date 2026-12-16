@@ -1,12 +1,12 @@
 """Test GX dynamic bindings."""
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
-from google3.third_party.gxlang.pygx.tests.holder import holder
+from absl.testing import absltest
+from pygx import dyngx
+from pygx.testing import pygxtesting
+from pygx.tests.holder import holder
 
 
-class PyImporterTest(googletest.TestCase):
+class PyImporterTest(absltest.TestCase):
 
   PKG_PATH = "github.com/gx-org/pygx/tests/pyimport"
 
@@ -25,4 +25,4 @@ class PyImporterTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

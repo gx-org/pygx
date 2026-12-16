@@ -16,7 +16,7 @@ package pyelts
 
 // #include <stdbool.h>
 // #include "Python.h"
-// #include "third_party/gxlang/gx/golang/binder/cgx/cgx.h"
+// #include <gxdeps/github.com/gx-org/gx/golang/binder/cgx/cgx.h>
 //
 // static void setNotPyObjectError(void) {
 //   PyErr_SetString(PyExc_ValueError, "GX value does not wrap a Python object");

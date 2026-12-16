@@ -1,8 +1,8 @@
 import numpy as np
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
+from absl.testing import absltest
+from pygx import dyngx
+from pygx.testing import pygxtesting
 
 MINFLOAT32 = 1.401298464324817070923729583289916131280e-45
 MAXFLOAT32 = 3.40282346638528859811704183484516925440e38
@@ -20,7 +20,7 @@ MAXUINT32 = 4294967295
 MAXUINT64 = 18446744073709551615
 
 
-class GXDTypesTest(googletest.TestCase):
+class GXDTypesTest(absltest.TestCase):
 
   def setUp(self):
     super().setUp()
@@ -115,4 +115,4 @@ class GXDTypesTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

@@ -5,10 +5,10 @@ import ml_dtypes
 import numpy as np
 import tensorflow as tf
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import cgx
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
+from absl.testing import absltest
+from pygx import cgx
+from pygx import dyngx
+from pygx.backends.tensorflow import gxtf
 
 _c_lib = ctypes.CDLL(None)
 _c_lib.pygx_wrap_py_object.argtypes = [ctypes.c_void_p]
@@ -19,7 +19,7 @@ def _rank3(dtype_name: str, row0: str, row1: str) -> str:
   return f"[1][2][2]{dtype_name}{{\n\t{{\n\t\t{{{row0}}},\n\t\t{{{row1}}},\n\t}},\n}}"
 
 
-class PyEltsHostArrayTest(googletest.TestCase):
+class PyEltsHostArrayTest(absltest.TestCase):
 
   STRUCTS_PKG = "github.com/gx-org/pygx/tests/structs"
 
@@ -220,4 +220,4 @@ class PyEltsHostArrayTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

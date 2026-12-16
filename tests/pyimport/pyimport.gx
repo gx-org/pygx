@@ -1,6 +1,6 @@
 package pyimport
 
-import "runtime:python/github.com/gx-org/pygx/tests/holder"
+import "runtime:python/pygx/tests/holder/holder"
 
 func SetValue(h any, n int) {
 	holder.set_value(h, n)

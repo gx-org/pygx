@@ -4,10 +4,10 @@ from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx import cgx
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx import cgx
+from pygx import dyngx
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 
 class TfIndexTest(tf.test.TestCase):
@@ -216,7 +216,7 @@ class TfIndexTest(tf.test.TestCase):
     runtime = gxtf.new_runtime()
     package = dyngx.build_package(
         runtime.device(0),
-        "google3/third_party/gxlang/pygx/backends/tensorflow/tests/gxtftests",
+        "github.com/gx-org/pygx/backends/tensorflow/tests",
     ).build()
     values = cgx.Value.from_object(
         tf.constant([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], dtype=tf.float32)

@@ -2,15 +2,15 @@
 
 Ported from GatherNdTest (testSimpleDtype,
 testParamsRankLargerThanIndexSlices, testHigherRankParams) in
-third_party/tensorflow/python/kernel_tests/array_ops/gather_nd_op_test.py.
+tensorflow/python/kernel_tests/array_ops/gather_nd_op_test.py.
 """
 
 from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 
 class TfGatherTest(tf.test.TestCase):

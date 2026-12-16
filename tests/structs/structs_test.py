@@ -2,12 +2,12 @@
 
 import numpy as np
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
+from absl.testing import absltest
+from pygx import dyngx
+from pygx.testing import pygxtesting
 
 
-class PyStructsTest(googletest.TestCase):
+class PyStructsTest(absltest.TestCase):
 
   PKG_PATH = "github.com/gx-org/pygx/tests/structs"
 
@@ -105,4 +105,4 @@ class PyStructsTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

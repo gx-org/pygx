@@ -16,7 +16,7 @@
 
 import ctypes
 
-from google3.third_party.gxlang.pygx import cgx
+from pygx import cgx
 
 _CgxHandle = ctypes.c_uint64
 
@@ -31,7 +31,7 @@ class _CgxRuntimeNewResult(ctypes.Structure):
 
 
 # pygxtestdeps_graph_runtime is exported by the pygxtestdeps Go library
-# (//third_party/gxlang/pygx/testing/pygxtestdeps) which, like the rest of the
+# (github.com/gx-org/pygx/testing/pygxtestdeps) which, like the rest of the
 # cgx C API, is statically linked into the binary.
 _c_lib = ctypes.CDLL(None)
 

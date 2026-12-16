@@ -2,15 +2,15 @@
 
 Ported from BitwiseOpTest (testBinaryOps, testShiftsWithPositiveLHS,
 testShiftsWithNegativeLHS) in
-third_party/tensorflow/python/ops/bitwise_ops_test.py.
+tensorflow/python/ops/bitwise_ops_test.py.
 """
 
 from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 # Left-hand side used by the unsigned GX test functions.
 _LHS = [0, 5, 3, 14]

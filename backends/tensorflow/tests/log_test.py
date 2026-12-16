@@ -9,8 +9,8 @@ from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 _DTYPE_TOLERANCES = {
     tf.float32: (1e-5, 1e-5),

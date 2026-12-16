@@ -56,7 +56,7 @@ var _ materialise.ElementMaterialiser = (*Element)(nil)
 var _ materialise.Node = (*Element)(nil)
 var _ elements.Unpacker = (*Element)(nil)
 
-var gxModule = gopy.StaticImport("google3.third_party.gxlang.pygx.cgx")
+var gxModule = gopy.StaticImport("pygx.cgx")
 var npModule = gopy.StaticImport("numpy")
 
 // New returns a new interpreter element from a Python object.

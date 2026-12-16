@@ -17,8 +17,8 @@
 from absl.testing import absltest
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 
 class TfIdTest(tf.test.TestCase):

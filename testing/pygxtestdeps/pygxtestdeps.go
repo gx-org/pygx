@@ -1,7 +1,7 @@
 // Package pygxtestdeps imports GX packages to test with Python.
 package pygxtestdeps
 
-// #include "third_party/gxlang/gx/golang/binder/cgx/cgx.h"
+// #include <gxdeps/github.com/gx-org/gx/golang/binder/cgx/cgx.h>
 import "C"
 
 import (
@@ -16,10 +16,10 @@ import (
 	// Packages from GX testing.
 	_ "github.com/gx-org/gx/tests/testing"
 	// Packages statically loaded for tests.
-	_ "google3/third_party/gxlang/pygx/tests/pyimport/pyimport_gx"
+	_ "github.com/gx-org/pygx/tests/pyimport"
 	_ "github.com/gx-org/pygx/tests/pyobjects"
-	_ "google3/third_party/gxlang/pygx/tests/structs/structs_gx"
-	_ "google3/third_party/gxlang/pygx/tests/trace/trace_gx"
+	_ "github.com/gx-org/pygx/tests/structs"
+	_ "github.com/gx-org/pygx/tests/trace"
 )
 
 func newBuilder() *builder.Builder {

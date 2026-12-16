@@ -5,11 +5,11 @@ import threading
 import traceback
 from unittest import mock
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import cgx
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
-from google3.third_party.gxlang.pygx.tests.holder import holder
+from absl.testing import absltest
+from pygx import cgx
+from pygx import dyngx
+from pygx.testing import pygxtesting
+from pygx.tests.holder import holder
 
 _ = pygxtesting  # Guarantee that GX test modules are in the binary.
 
@@ -20,7 +20,7 @@ class _FailingHolder:
     raise ValueError(f"cannot set {val.to_host()}")
 
 
-class PygxTest(googletest.TestCase):
+class PygxTest(absltest.TestCase):
 
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)
@@ -134,4 +134,4 @@ class PygxTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

@@ -1,7 +1,7 @@
 """Test GX Philox random bit generation with a TensorFlow backend.
 
 Ported from StatelessOpsTest (testDeterminismInt, testGetKeyCounterAlg) in
-third_party/tensorflow/python/kernel_tests/random/stateless_random_ops_test.py.
+tensorflow/python/kernel_tests/random/stateless_random_ops_test.py.
 
 The GX Philox state is 3 uint64: a key (1 uint64) followed by a counter
 (2 uint64), matching the key and counter of TensorFlow stateless random ops.
@@ -13,8 +13,8 @@ from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 
 def _state(key: int, counter: int, counter_hi: int = 0) -> tf.Tensor:

@@ -40,7 +40,7 @@ import (
 // It replaces os.Args with Go test flags only (-test.v and -test.run from
 // TESTBRIDGE_TEST_ONLY) so Python and Blaze arguments never reach flag.Parse.
 // The function is called from Python using ctypes
-// (see third_party/gxlang/pygx/backends/tensorflow/conformance/runner.py).
+// (see github.com/gx-org/pygx/backends/tensorflow/conformance/runner.py).
 //
 //export gxtf_conformance_main
 func gxtf_conformance_main(pkg *C.char) {

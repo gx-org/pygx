@@ -43,10 +43,10 @@ import (
 	"github.com/gx-org/pygx"
 
 	// Embed the gxtftests GX package into the test binary.
-	_ "google3/third_party/gxlang/pygx/backends/tensorflow/tests/gxtftests_gx"
+	_ "github.com/gx-org/pygx/backends/tensorflow/tests"
 )
 
-const gxTestsPackagePath = "google3/third_party/gxlang/pygx/backends/tensorflow/tests/gxtftests"
+const gxTestsPackagePath = "github.com/gx-org/pygx/backends/tensorflow/tests"
 
 // gxtf_gxtests_main runs the TensorFlow backend Go tests with testing.Main
 // and exits the process with the test status.
@@ -54,7 +54,7 @@ const gxTestsPackagePath = "google3/third_party/gxlang/pygx/backends/tensorflow/
 // It replaces os.Args with Go test flags only (-test.v and -test.run from
 // TESTBRIDGE_TEST_ONLY) so Python and Blaze arguments never reach flag.Parse.
 // The function is called from Python using ctypes
-// (see third_party/gxlang/pygx/backends/tensorflow/all_test.py).
+// (see github.com/gx-org/pygx/backends/tensorflow/all_test.py).
 //
 //export gxtf_gxtests_main
 func gxtf_gxtests_main() {

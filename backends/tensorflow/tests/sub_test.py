@@ -15,15 +15,15 @@
 """Test GX subtraction with a TensorFlow backend.
 
 Ported from BinaryOpTest.testFloatBasic in
-third_party/tensorflow/python/kernel_tests/math_ops/cwise_ops_binary_test.py.
+tensorflow/python/kernel_tests/math_ops/cwise_ops_binary_test.py.
 """
 
 from absl.testing import absltest
 import numpy as np
 import tensorflow as tf
 
-from google3.third_party.gxlang.pygx.backends.tensorflow import gxtf
-from google3.third_party.gxlang.pygx.backends.tensorflow.tests import gxtftests
+from pygx.backends.tensorflow import gxtf
+from pygx.backends.tensorflow.tests import gxtftests
 
 
 class TfSubTest(tf.test.TestCase):

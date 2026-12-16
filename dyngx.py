@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from google3.third_party.gxlang.pygx import cgx
+from pygx import cgx
 
 Runtime = cgx.Runtime
 static_builder = cgx.static_builder

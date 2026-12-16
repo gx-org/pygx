@@ -25,7 +25,7 @@ type whileInnerState struct {
 }
 
 // WhileConstCount mirrors TestWhile in
-// third_party/gxlang/gx/build/builder/testdata/control/control.gx.
+// github.com/gx-org/gx/build/builder/testdata/control/control.gx.
 func WhileConstCount() int32 {
 	res := control.While(
 		whileCountState{count: 0, limit: 10},
@@ -37,7 +37,7 @@ func WhileConstCount() int32 {
 }
 
 // WhileConstPow mirrors TestWhile2 in
-// third_party/gxlang/gx/build/builder/testdata/control/control.gx.
+// github.com/gx-org/gx/build/builder/testdata/control/control.gx.
 func WhileConstPow() WhilePowState {
 	return control.While(
 		WhilePowState{Count: 0, Limit: 10, Out: 1},

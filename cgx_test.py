@@ -20,9 +20,9 @@ from unittest import mock
 
 import numpy as np
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import cgx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
+from absl.testing import absltest
+from pygx import cgx
+from pygx.testing import pygxtesting
 
 
 class _CgxRuntimeNewResult(ctypes.Structure):
@@ -44,7 +44,7 @@ class _CgxDeviceGetResult(ctypes.Structure):
 
 
 # The cgx C API and pygxtestdeps_graph_runtime (exported by
-# //third_party/gxlang/pygx/testing/pygxtestdeps) are linked into the binary.
+# github.com/gx-org/pygx/testing/pygxtestdeps) are linked into the binary.
 _c_lib = ctypes.CDLL(None)
 
 _c_lib.cgx_release_reference.argtypes = [ctypes.c_uint64]
@@ -60,7 +60,7 @@ _c_lib.pygx_wrap_py_object.argtypes = [ctypes.c_void_p]
 _c_lib.pygx_wrap_py_object.restype = ctypes.c_uint64
 
 
-class CgxTest(googletest.TestCase):
+class CgxTest(absltest.TestCase):
   BASIC_PACKAGE = "github.com/gx-org/gx/tests/bindings/basic"
   PARAMETERS_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/parameters"
@@ -706,4 +706,4 @@ class CgxTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

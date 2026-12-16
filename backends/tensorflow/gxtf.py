@@ -2,7 +2,7 @@
 
 import ctypes
 
-from google3.third_party.gxlang.pygx import cgx
+from pygx import cgx
 
 verbose_error = cgx.verbose_error
 
@@ -19,7 +19,7 @@ class _CgxRuntimeNewResult(ctypes.Structure):
 
 
 # gxtf_runtime is exported by the TensorFlow backend Go library
-# (//third_party/gxlang/pygx/backends/tensorflow:tensorflow) which, like the
+# (github.com/gx-org/pygx/backends/tensorflow) which, like the
 # rest of the cgx C API, is statically linked into the binary.
 _c_lib = ctypes.CDLL(None)
 

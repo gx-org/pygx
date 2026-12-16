@@ -2,12 +2,12 @@
 
 import numpy as np
 
-from google3.testing.pybase import googletest
-from google3.third_party.gxlang.pygx import dyngx
-from google3.third_party.gxlang.pygx.testing import pygxtesting
+from absl.testing import absltest
+from pygx import dyngx
+from pygx.testing import pygxtesting
 
 
-class PygxTest(googletest.TestCase):
+class PygxTest(absltest.TestCase):
   BASIC_PACKAGE = "github.com/gx-org/gx/tests/bindings/basic"
   CARTPOLE_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/cartpole"
@@ -201,4 +201,4 @@ class PygxTest(googletest.TestCase):
 
 
 if __name__ == "__main__":
-  googletest.main()
+  absltest.main()

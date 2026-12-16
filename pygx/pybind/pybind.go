@@ -33,7 +33,7 @@ const (
 	defaultBackendFlag = "default_backend"
 )
 
-const pathPrefix = "google3"
+const pathPrefix = ""
 
 //go:embed python.py.tmpl
 var pyFile string
@@ -94,7 +94,7 @@ func buildData(cmd *cobra.Command, pkgDir, pkgName string) (packageData, error) 
 		return data, nil
 	}
 	pyImportPath, moduleName := pyImportPathFromblazeTarget(backend)
-	data.Backend = fmt.Sprintf("from %s.%s import %s as backend", pathPrefix, pyImportPath, moduleName)
+	data.Backend = fmt.Sprintf("from %s import %s as backend", pyImportPath, moduleName)
 	data.Init = "backend.set_as_default()"
 	return data, nil
 }

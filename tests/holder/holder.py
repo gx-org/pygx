@@ -1,6 +1,6 @@
 """Holder provides a class with a value that can be set."""
 
-from google3.third_party.gxlang.pygx import cgx
+from pygx import cgx
 
 
 class Holder:
