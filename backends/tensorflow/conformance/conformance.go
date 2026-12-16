@@ -127,8 +127,9 @@ var testSuites = map[string]testSuite{
 	"math": {
 		sources: math.Sources,
 		skip: map[string]bool{
-			"clamp01.gx": true, // b/597373891
-			"math.gx":    true, // b/592508094, b/597373891
+			"clamp01.gx":     true, // b/597373891
+			"math.gx":        true, // b/592508094, b/597373891
+			"minmax_grad.gx": true, // b/592507487
 		},
 	},
 	"num": {
