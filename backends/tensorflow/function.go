@@ -23,6 +23,7 @@ import (
 	"github.com/gomlx/compute/dtypes/bfloat16"
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/notimplemented"
+	"github.com/gomlx/compute/shapeinference"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/pygx/internal/gopy"
 	"github.com/gx-org/pygx/internal/pyelts"
@@ -849,6 +850,364 @@ func (f *Function) DynamicUpdateSlice(operand, update compute.Value, startIndice
 		return nil, err
 	}
 	return pyelts.NewE(tf.Mod().CallS("tensor_scatter_nd_update", operandElement.Obj, indices, updateElement.Obj))
+}
+
+func isIdentityPerm(perm []int) bool {
+	for i, axis := range perm {
+		if axis != i {
+			return false
+		}
+	}
+	return true
+}
+
+func invertPerm(perm []int) []int {
+	inv := make([]int, len(perm))
+	for i, axis := range perm {
+		inv[axis] = i
+	}
+	return inv
+}
+
+func scatterWindowDimsMatchFull(operandShape, updatesShape shapes.Shape, updateWindowAxes, operandWindowAxes []int) bool {
+	for i, uAxis := range updateWindowAxes {
+		oAxis := operandWindowAxes[i]
+		uDim := updatesShape.Dimensions[uAxis]
+		oDim := operandShape.Dimensions[oAxis]
+		if uDim != shapes.DynamicDim && oDim != shapes.DynamicDim {
+			if uDim != oDim {
+				return false
+			}
+			continue
+		}
+		if uDim == shapes.DynamicDim && oDim == shapes.DynamicDim &&
+			updatesShape.AxisName(uAxis) != "" &&
+			updatesShape.AxisName(uAxis) == operandShape.AxisName(oAxis) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func (f *Function) scatterOp(
+	opName, tfOp string,
+	operand, scatterIndices, updates compute.Value,
+	indexVectorAxis int,
+	updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int,
+) (compute.Value, error) {
+	operandShape, err := f.bld.OpShape(operand)
+	if err != nil {
+		return nil, err
+	}
+	indicesShape, err := f.bld.OpShape(scatterIndices)
+	if err != nil {
+		return nil, err
+	}
+	updatesShape, err := f.bld.OpShape(updates)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := shapeinference.Scatter(
+		operandShape,
+		indicesShape,
+		updatesShape,
+		indexVectorAxis,
+		updateWindowAxes,
+		insertedWindowAxes,
+		scatterAxesToOperandAxes,
+	); err != nil {
+		return nil, errors.Wrap(err, opName)
+	}
+
+	opRank := operandShape.Rank()
+	seenInserted := make([]bool, opRank)
+	for _, axis := range insertedWindowAxes {
+		if seenInserted[axis] {
+			return nil, errors.Errorf("%s: duplicate axis %d in insertedWindowAxes", opName, axis)
+		}
+		seenInserted[axis] = true
+	}
+	seenScatter := make([]bool, opRank)
+	for _, axis := range scatterAxesToOperandAxes {
+		if seenScatter[axis] {
+			return nil, errors.Errorf("%s: duplicate axis %d in scatterAxesToOperandAxes", opName, axis)
+		}
+		seenScatter[axis] = true
+	}
+
+	if slices.Contains(updatesShape.Dimensions, 0) || slices.Contains(indicesShape.Dimensions, 0) {
+		return f.Identity(operand)
+	}
+
+	operandEl, err := pyelts.CastFrom(operand)
+	if err != nil {
+		return nil, err
+	}
+	indicesEl, err := pyelts.CastFrom(scatterIndices)
+	if err != nil {
+		return nil, err
+	}
+	updatesEl, err := pyelts.CastFrom(updates)
+	if err != nil {
+		return nil, err
+	}
+
+	targetIdxDType := dtypes.Int64
+	if indicesShape.DType == dtypes.Int32 {
+		targetIdxDType = dtypes.Int32
+	}
+	indicesObj, err := toSignedIndex(indicesEl.Obj, indicesShape.DType, targetIdxDType)
+	if err != nil {
+		return nil, errors.Wrap(err, opName)
+	}
+
+	// Canonicalize indices to [batch..., indexVector] with at least one batch axis.
+	indicesRank := indicesShape.Rank()
+	numBatchAxes := indicesRank - 1
+	if indexVectorAxis == indicesRank {
+		numBatchAxes = indicesRank
+		indicesObj, err = tf.Mod().CallS("expand_dims", indicesObj, -1)
+		if err != nil {
+			return nil, err
+		}
+	} else if indexVectorAxis != indicesRank-1 {
+		perm := make([]int, 0, indicesRank)
+		for axis := range indicesRank {
+			if axis != indexVectorAxis {
+				perm = append(perm, axis)
+			}
+		}
+		perm = append(perm, indexVectorAxis)
+		indicesObj, err = tf.Mod().CallS("transpose", indicesObj, perm)
+		if err != nil {
+			return nil, err
+		}
+	}
+	addedUnitBatch := false
+	if numBatchAxes == 0 {
+		addedUnitBatch = true
+		indicesObj, err = tf.Mod().CallS("expand_dims", indicesObj, 0)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// Canonicalize updates to [batch..., updateWindow...] with at least one batch axis.
+	updatesRank := updatesShape.Rank()
+	isUpdateWinAxis := make([]bool, updatesRank)
+	for _, axis := range updateWindowAxes {
+		isUpdateWinAxis[axis] = true
+	}
+	updPerm := make([]int, 0, updatesRank)
+	for axis := range updatesRank {
+		if !isUpdateWinAxis[axis] {
+			updPerm = append(updPerm, axis)
+		}
+	}
+	updPerm = append(updPerm, updateWindowAxes...)
+	updatesObj := updatesEl.Obj
+	if !isIdentityPerm(updPerm) {
+		updatesObj, err = tf.Mod().CallS("transpose", updatesObj, updPerm)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if addedUnitBatch {
+		updatesObj, err = tf.Mod().CallS("expand_dims", updatesObj, 0)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	operandWindowAxes := make([]int, 0, opRank-len(insertedWindowAxes))
+	for axis := range opRank {
+		if !seenInserted[axis] {
+			operandWindowAxes = append(operandWindowAxes, axis)
+		}
+	}
+
+	// Fast path: scatterAxesToOperandAxes is a permutation of insertedWindowAxes
+	// and every window axis spans the full operand axis, so permuting the operand
+	// lets TensorFlow scatter whole slices directly.
+	scatterMatchesInserted := len(scatterAxesToOperandAxes) > 0 && len(scatterAxesToOperandAxes) == len(insertedWindowAxes)
+	if scatterMatchesInserted {
+		for _, axis := range scatterAxesToOperandAxes {
+			if !seenInserted[axis] {
+				scatterMatchesInserted = false
+				break
+			}
+		}
+	}
+	scatterKwargs := map[string]any{"bad_indices_policy": "IGNORE"}
+	if scatterMatchesInserted && scatterWindowDimsMatchFull(operandShape, updatesShape, updateWindowAxes, operandWindowAxes) {
+		opPerm := append(slices.Clone(scatterAxesToOperandAxes), operandWindowAxes...)
+		opObj := operandEl.Obj
+		if !isIdentityPerm(opPerm) {
+			opObj, err = tf.Mod().CallS("transpose", opObj, opPerm)
+			if err != nil {
+				return nil, err
+			}
+		}
+		resObj, err := tf.Mod().CallSKwargs(tfOp, scatterKwargs, opObj, indicesObj, updatesObj)
+		if err != nil {
+			return nil, err
+		}
+		if !isIdentityPerm(opPerm) {
+			resObj, err = tf.Mod().CallS("transpose", resObj, invertPerm(opPerm))
+			if err != nil {
+				return nil, err
+			}
+		}
+		return pyelts.New(resObj), nil
+	}
+
+	// General path: expand every update element to its full rank-opRank
+	// coordinate vector in operand so partial windows and non-inserted indexed
+	// axes lower directly to tensor_scatter_nd_*.
+	if opRank == 0 {
+		return nil, errors.Errorf("%s: rank-0 operand is not supported", opName)
+	}
+	effBatchRank := numBatchAxes
+	if addedUnitBatch {
+		effBatchRank = 1
+	}
+	winRank := len(updateWindowAxes)
+	totalRank := effBatchRank + winRank
+
+	tfIndexType, err := tfDType(targetIdxDType)
+	if err != nil {
+		return nil, err
+	}
+	updatesDimsObj, err := tf.Mod().CallS("shape", updatesObj, tfIndexType)
+	if err != nil {
+		return nil, err
+	}
+	unstackedUpdDims, err := tf.Mod().CallS("unstack", updatesDimsObj, totalRank)
+	if err != nil {
+		return nil, err
+	}
+	updDimList, err := unstackedUpdDims.GoSlice()
+	if err != nil {
+		return nil, err
+	}
+
+	scatterAxisIdx := slices.Repeat([]int{-1}, opRank)
+	for j, oAxis := range scatterAxesToOperandAxes {
+		scatterAxisIdx[oAxis] = j
+	}
+	winAxisIdx := slices.Repeat([]int{-1}, opRank)
+	for w, oAxis := range operandWindowAxes {
+		winAxisIdx[oAxis] = w
+	}
+
+	var idxSliceList []*gopy.Object
+	if len(scatterAxesToOperandAxes) > 0 {
+		unstackedIdx, err := tf.Mod().CallSKwargs("unstack", map[string]any{
+			"num":  len(scatterAxesToOperandAxes),
+			"axis": effBatchRank,
+		}, indicesObj)
+		if err != nil {
+			return nil, err
+		}
+		idxSliceList, err = unstackedIdx.GoSlice()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	coords := make([]*gopy.Object, opRank)
+	for oAxis := range opRank {
+		var coord *gopy.Object
+		if j := scatterAxisIdx[oAxis]; j >= 0 {
+			coord = idxSliceList[j]
+			for range winRank {
+				coord, err = tf.Mod().CallS("expand_dims", coord, -1)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if w := winAxisIdx[oAxis]; w >= 0 {
+			axisRange, err := tf.Mod().CallS("range", 0, updDimList[effBatchRank+w], 1, tfIndexType)
+			if err != nil {
+				return nil, err
+			}
+			reshapeDims := slices.Repeat([]int{1}, totalRank)
+			reshapeDims[effBatchRank+w] = -1
+			winCoord, err := tf.Mod().CallS("reshape", axisRange, reshapeDims)
+			if err != nil {
+				return nil, err
+			}
+			if coord == nil {
+				coord = winCoord
+			} else {
+				coord, err = tfmath.Mod().CallS("add", coord, winCoord)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if coord == nil {
+			coord, err = tf.Mod().CallS("zeros", updatesDimsObj, tfIndexType)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			coord, err = tf.Mod().CallS("broadcast_to", coord, updatesDimsObj)
+			if err != nil {
+				return nil, err
+			}
+		}
+		coords[oAxis] = coord
+	}
+	fullIndices, err := tf.Mod().CallS("stack", coords, totalRank)
+	if err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallSKwargs(tfOp, scatterKwargs, operandEl.Obj, fullIndices, updatesObj))
+}
+
+// ScatterSum scatters values from updates pointed by scatterIndices into operand by addition.
+func (f *Function) ScatterSum(
+	operand, scatterIndices, updates compute.Value,
+	indexVectorAxis int,
+	updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int,
+	indicesAreSorted, uniqueIndices bool,
+) (compute.Value, error) {
+	return f.scatterOp(
+		"ScatterSum", "tensor_scatter_nd_add",
+		operand, scatterIndices, updates,
+		indexVectorAxis, updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes,
+	)
+}
+
+// ScatterMax scatters values from updates pointed by scatterIndices into operand by taking the maximum.
+func (f *Function) ScatterMax(
+	operand, scatterIndices, updates compute.Value,
+	indexVectorAxis int,
+	updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int,
+	indicesAreSorted, uniqueIndices bool,
+) (compute.Value, error) {
+	return f.scatterOp(
+		"ScatterMax", "tensor_scatter_nd_max",
+		operand, scatterIndices, updates,
+		indexVectorAxis, updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes,
+	)
+}
+
+// ScatterMin scatters values from updates pointed by scatterIndices into operand by taking the minimum.
+func (f *Function) ScatterMin(
+	operand, scatterIndices, updates compute.Value,
+	indexVectorAxis int,
+	updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int,
+	indicesAreSorted, uniqueIndices bool,
+) (compute.Value, error) {
+	return f.scatterOp(
+		"ScatterMin", "tensor_scatter_nd_min",
+		operand, scatterIndices, updates,
+		indexVectorAxis, updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes,
+	)
 }
 
 // Iota creates a constant of the given shape with increasing numbers (starting from 0)
