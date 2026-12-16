@@ -269,6 +269,16 @@ func (f *Function) Floor(x compute.Value) (compute.Value, error) {
 	return unaryOp("floor", x)
 }
 
+// IsFinite returns element-wise true where x is neither infinite nor NaN.
+func (f *Function) IsFinite(x compute.Value) (compute.Value, error) {
+	return unaryOp("is_finite", x)
+}
+
+// IsNaN returns element-wise true where x is NaN.
+func (f *Function) IsNaN(x compute.Value) (compute.Value, error) {
+	return unaryOp("is_nan", x)
+}
+
 // Log returns the Op that represents the output of the corresponding operation.
 func (f *Function) Log(x compute.Value) (compute.Value, error) {
 	return unaryOp("log", x)
