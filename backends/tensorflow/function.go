@@ -1259,6 +1259,219 @@ func (f *Function) ReduceProduct(x compute.Value, axes ...int) (compute.Value, e
 	return pyelts.NewE(tfmath.Mod().CallS("reduce_prod", xEl.Obj, axes))
 }
 
+func validateReduceAxes(opName string, rank int, axes []int) ([]int, error) {
+	if len(axes) == 0 {
+		allAxes := make([]int, rank)
+		for i := range rank {
+			allAxes[i] = i
+		}
+		return allAxes, nil
+	}
+	seen := make([]bool, rank)
+	for _, axis := range axes {
+		if axis < 0 || axis >= rank {
+			return nil, errors.Errorf("%s: axis %d out of range for rank %d", opName, axis, rank)
+		}
+		if seen[axis] {
+			return nil, errors.Errorf("%s: duplicate axis %d", opName, axis)
+		}
+		seen[axis] = true
+	}
+	return axes, nil
+}
+
+func (f *Function) reduceBoolOp(opName, tfOp string, x compute.Value, axes []int) (compute.Value, error) {
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	if xShape.DType != dtypes.Bool {
+		return nil, errors.Errorf("%s: operand must have bool dtype, got %s", opName, xShape.DType)
+	}
+	if _, err := validateReduceAxes(opName, xShape.Rank(), axes); err != nil {
+		return nil, err
+	}
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	if len(axes) == 0 {
+		return pyelts.NewE(tfmath.Mod().CallS(tfOp, xEl.Obj))
+	}
+	return pyelts.NewE(tfmath.Mod().CallS(tfOp, xEl.Obj, axes))
+}
+
+// ReduceLogicalAnd reduces x over the axes selected, performing a logical AND.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceLogicalAnd(x compute.Value, axes ...int) (compute.Value, error) {
+	return f.reduceBoolOp("ReduceLogicalAnd", "reduce_all", x, axes)
+}
+
+// ReduceLogicalOr reduces x over the axes selected, performing a logical OR.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceLogicalOr(x compute.Value, axes ...int) (compute.Value, error) {
+	return f.reduceBoolOp("ReduceLogicalOr", "reduce_any", x, axes)
+}
+
+// ReduceLogicalXor reduces x over the axes selected, performing a logical XOR.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceLogicalXor(x compute.Value, axes ...int) (compute.Value, error) {
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	if xShape.DType != dtypes.Bool {
+		return nil, errors.Errorf("ReduceLogicalXor: operand must have bool dtype, got %s", xShape.DType)
+	}
+	if _, err := validateReduceAxes("ReduceLogicalXor", xShape.Rank(), axes); err != nil {
+		return nil, err
+	}
+	asInt, err := f.ConvertDType(x, dtypes.Int32)
+	if err != nil {
+		return nil, err
+	}
+	sum, err := f.ReduceSum(asInt, axes...)
+	if err != nil {
+		return nil, err
+	}
+	one, err := f.Constant([]int32{1})
+	if err != nil {
+		return nil, err
+	}
+	parity, err := f.BitwiseAnd(sum, one)
+	if err != nil {
+		return nil, err
+	}
+	zero, err := f.Constant([]int32{0})
+	if err != nil {
+		return nil, err
+	}
+	return f.NotEqual(parity, zero)
+}
+
+func bitShiftVector(f *Function, dtype dtypes.DType, bitWidth int) (compute.Value, error) {
+	switch dtype {
+	case dtypes.Uint32:
+		vals := make([]uint32, bitWidth)
+		for i := range bitWidth {
+			vals[i] = uint32(i)
+		}
+		return f.Constant(vals, bitWidth)
+	case dtypes.Uint64:
+		vals := make([]uint64, bitWidth)
+		for i := range bitWidth {
+			vals[i] = uint64(i)
+		}
+		return f.Constant(vals, bitWidth)
+	default:
+		return nil, errors.Errorf("unsupported unsigned integer dtype %s", dtype)
+	}
+}
+
+func (f *Function) reduceBitwise(
+	opName string,
+	x compute.Value,
+	axes []int,
+	reduceBool func(compute.Value, ...int) (compute.Value, error),
+) (compute.Value, error) {
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	unsignedDType, bitWidth, err := unsignedIntInfo(xShape.DType)
+	if err != nil {
+		return nil, errors.Wrap(err, opName)
+	}
+	reduceAxes, err := validateReduceAxes(opName, xShape.Rank(), axes)
+	if err != nil {
+		return nil, err
+	}
+	if len(reduceAxes) == 0 {
+		return f.Identity(x)
+	}
+	u := x
+	if xShape.DType != unsignedDType {
+		if u, err = f.Bitcast(x, unsignedDType); err != nil {
+			return nil, err
+		}
+	}
+	uEl, err := pyelts.CastFrom(u)
+	if err != nil {
+		return nil, err
+	}
+	expandedObj, err := tf.Mod().CallS("expand_dims", uEl.Obj, -1)
+	if err != nil {
+		return nil, err
+	}
+	shifts, err := bitShiftVector(f, unsignedDType, bitWidth)
+	if err != nil {
+		return nil, err
+	}
+	shifted, err := f.ShiftRightLogical(pyelts.New(expandedObj), shifts)
+	if err != nil {
+		return nil, err
+	}
+	one, err := unsignedScalarConstant(f, unsignedDType, 1)
+	if err != nil {
+		return nil, err
+	}
+	lsb, err := f.BitwiseAnd(shifted, one)
+	if err != nil {
+		return nil, err
+	}
+	zero, err := unsignedScalarConstant(f, unsignedDType, 0)
+	if err != nil {
+		return nil, err
+	}
+	bits, err := f.NotEqual(lsb, zero)
+	if err != nil {
+		return nil, err
+	}
+	reducedBits, err := reduceBool(bits, reduceAxes...)
+	if err != nil {
+		return nil, err
+	}
+	reducedInts, err := f.ConvertDType(reducedBits, unsignedDType)
+	if err != nil {
+		return nil, err
+	}
+	weighted, err := f.ShiftLeft(reducedInts, shifts)
+	if err != nil {
+		return nil, err
+	}
+	weightedEl, err := pyelts.CastFrom(weighted)
+	if err != nil {
+		return nil, err
+	}
+	repackedObj, err := tfmath.Mod().CallS("reduce_sum", weightedEl.Obj, -1)
+	if err != nil {
+		return nil, err
+	}
+	repacked := compute.Value(pyelts.New(repackedObj))
+	if xShape.DType != unsignedDType {
+		return f.Bitcast(repacked, xShape.DType)
+	}
+	return repacked, nil
+}
+
+// ReduceBitwiseAnd reduces x over the axes selected, performing a bitwise AND.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceBitwiseAnd(x compute.Value, axes ...int) (compute.Value, error) {
+	return f.reduceBitwise("ReduceBitwiseAnd", x, axes, f.ReduceLogicalAnd)
+}
+
+// ReduceBitwiseOr reduces x over the axes selected, performing a bitwise OR.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceBitwiseOr(x compute.Value, axes ...int) (compute.Value, error) {
+	return f.reduceBitwise("ReduceBitwiseOr", x, axes, f.ReduceLogicalOr)
+}
+
+// ReduceBitwiseXor reduces x over the axes selected, performing a bitwise XOR.
+// If no axes are given, it reduces the full array.
+func (f *Function) ReduceBitwiseXor(x compute.Value, axes ...int) (compute.Value, error) {
+	return f.reduceBitwise("ReduceBitwiseXor", x, axes, f.ReduceLogicalXor)
+}
+
 func argMinMaxTFIndexDType(outputDType dtypes.DType) (dtypes.DType, error) {
 	if !outputDType.IsInt() {
 		return dtypes.InvalidDType, errors.Errorf("ArgMinMax: outputDType must be an integer type, got %s", outputDType)
