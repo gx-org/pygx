@@ -146,24 +146,34 @@ func testTensorFlowBackend(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Constant(indices) failed: %v", err)
 		}
+		indices2D, err := fn.Constant([]int32{0, 0, 1, 1}, 2, 2)
+		if err != nil {
+			t.Fatalf("Constant(indices2D) failed: %v", err)
+		}
 		for _, tc := range []struct {
-			name             string
-			offsetOutputAxes []int
-			wantErrSubstr    string
+			name                                           string
+			offsetOutputAxes, collapsedAxes, startIndexMap []int
+			sliceSizes                                     []int
+			wantErrSubstr                                  string
 		}{
-			{
-				name:             "duplicate_offset_output_axes",
-				offsetOutputAxes: []int{0, 0},
-				wantErrSubstr:    "invalid or duplicate offsetOutputAxis",
-			},
-			{
-				name:             "wrong_length_offset_output_axes",
-				offsetOutputAxes: []int{0},
-				wantErrSubstr:    "offsetOutputAxes",
-			},
+			{"duplicate_offset_output_axes", []int{0, 0}, []int{0}, []int{0}, []int{1, 2, 2}, "invalid or duplicate offsetOutputAxis"},
+			{"wrong_length_offset_output_axes", []int{0}, []int{0}, []int{0}, []int{1, 2, 2}, "offsetOutputAxes"},
+			{"negative_start_index_map", []int{1, 2}, []int{0}, []int{-1}, []int{1, 2, 2}, "invalid or duplicate"},
+			{"out_of_range_start_index_map", []int{1, 2}, []int{0}, []int{3}, []int{1, 2, 2}, "invalid or duplicate"},
+			{"duplicate_start_index_map", []int{1, 2}, []int{0}, []int{0, 0}, []int{1, 2, 2}, "invalid or duplicate"},
+			{"indexed_non_unit_slice", []int{1, 2}, []int{0}, []int{0}, []int{2, 2, 2}, "want 1"},
+			{"negative_collapsed_axis", []int{1, 2}, []int{-1}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
+			{"out_of_range_collapsed_axis", []int{1, 2}, []int{3}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
+			{"unindexed_collapsed_axis", []int{1, 2}, []int{1}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
+			{"duplicate_collapsed_axis", []int{1}, []int{0, 0}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
+			{"negative_slice_size", []int{1, 2}, []int{0}, []int{0}, []int{1, -2, 2}, "unsupported sliceSize"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				_, err := fn.Gather(operand, indices, 1, tc.offsetOutputAxes, []int{0}, []int{0}, []int{1, 2, 2}, false)
+				startIndices := indices
+				if len(tc.startIndexMap) == 2 {
+					startIndices = indices2D
+				}
+				_, err := fn.Gather(operand, startIndices, 1, tc.offsetOutputAxes, tc.collapsedAxes, tc.startIndexMap, tc.sliceSizes, false)
 				if err == nil || !strings.Contains(err.Error(), tc.wantErrSubstr) {
 					t.Errorf("Gather() err = %v, want substring %q", err, tc.wantErrSubstr)
 				}

@@ -257,6 +257,50 @@ class TfGatherTest(tf.test.TestCase):
         ),
     )
 
+  def test_gather_slices_non_prefix_start_index_map(self):
+    self.assertAllEqual(
+        np.array([12, 21], dtype=np.int32),
+        self._eval(
+            gxtftests.GatherSlicesReversedStartIndexMap,
+            tf.constant([[10, 11, 12], [20, 21, 22]], dtype=tf.int32),
+            tf.constant([[2, 0], [1, 1]], dtype=tf.int32),
+        ),
+    )
+
+    operand = tf.constant(np.arange(48, dtype=np.float32).reshape(4, 3, 2, 2))
+    indices = tf.constant(
+        [
+            [[0, 1], [0, 1], [0, 1]],
+            [[0, 0], [0, 0], [1, 1]],
+            [[0, 0], [1, 1], [0, 0]],
+        ],
+        dtype=tf.int32,
+    )
+    expected = np.array(
+        [
+            [[[0], [15]], [[4], [19]], [[8], [23]]],
+            [[[1], [1]], [[5], [5]], [[9], [9]]],
+            [[[2], [2]], [[6], [6]], [[10], [10]]],
+        ],
+        dtype=np.float32,
+    )
+    expected_gradient = np.zeros((4, 3, 2, 2), dtype=np.float32)
+    expected_gradient[0, :, 0, 0] = 1
+    expected_gradient[1, :, 1, 1] = 1
+    expected_gradient[0, :, 0, 1] = 2
+    expected_gradient[0, :, 1, 0] = 2
+    for evaluate in (
+        gxtftests.GatherSlicesComplex4D,
+        tf.function(gxtftests.GatherSlicesComplex4D),
+        tf.function(gxtftests.GatherSlicesComplex4D, jit_compile=True),
+    ):
+      with tf.GradientTape() as tape:
+        tape.watch(operand)
+        gathered = evaluate(operand, indices)
+      self.assertAllEqual(expected, gathered)
+      gradient = tf.convert_to_tensor(tape.gradient(gathered, operand))
+      self.assertAllEqual(expected_gradient, gradient)
+
 
 if __name__ == "__main__":
   absltest.main()

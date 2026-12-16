@@ -68,3 +68,14 @@ func GatherSlicesUncollapsedUnitPrefix(operand [3][2]float32, startIndices [2][1
 func GatherSlicesTwoUncollapsedUnitPrefixes(operand [2][3]float32, startIndices [2][2]int32) [2][1][1]float32 {
 	return shape.GatherSlices[1, []int{1, 2}, []int{}, []int{0, 1}, []int{1, 1}, false](operand, startIndices)
 }
+
+// GatherSlicesReversedStartIndexMap maps index vector components to axes [1, 0].
+func GatherSlicesReversedStartIndexMap(operand [2][3]int32, startIndices [2][2]int32) [2]int32 {
+	return shape.GatherSlices[1, []int{}, []int{0, 1}, []int{1, 0}, []int{1, 1}, false](operand, startIndices)
+}
+
+// GatherSlicesComplex4D gathers with non-prefix startIndexMap [0, 2, 3], middle
+// indexVectorAxis, interleaved offsetOutputAxes, and an uncollapsed size-1 axis.
+func GatherSlicesComplex4D(operand [4][3][2][2]float32, startIndices [3][3][2]int32) [3][3][2][1]float32 {
+	return shape.GatherSlices[1, []int{1, 3}, []int{0, 2}, []int{0, 2, 3}, []int{1, 3, 1, 1}, false](operand, startIndices)
+}

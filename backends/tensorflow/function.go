@@ -640,29 +640,29 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if k == 0 || k > operandRank {
 		return nil, errors.Errorf("Gather: unsupported startIndexMap length %d for operand rank %d", k, operandRank)
 	}
-	for i, axis := range startIndexMap {
-		if axis != i {
-			return nil, errors.Errorf("Gather: unsupported startIndexMap %v (want 0..%d)", startIndexMap, k-1)
+	indexedAxes := make([]bool, operandRank)
+	for indexPosition, axis := range startIndexMap {
+		if axis < 0 || axis >= operandRank || indexedAxes[axis] {
+			return nil, errors.Errorf("Gather: startIndexMap[%d]=%d invalid or duplicate for operand rank %d", indexPosition, axis, operandRank)
 		}
+		if sliceSizes[axis] != 1 {
+			return nil, errors.Errorf("Gather: indexed axis %d has sliceSize %d, want 1", axis, sliceSizes[axis])
+		}
+		indexedAxes[axis] = true
 	}
 	collapsedAxes := make([]bool, operandRank)
 	for _, axis := range collapsedSliceAxes {
-		if axis < 0 || axis >= k || collapsedAxes[axis] {
-			return nil, errors.Errorf("Gather: unsupported collapsedSliceAxis %d (want unique in 0..%d)", axis, k-1)
+		if axis < 0 || axis >= operandRank || !indexedAxes[axis] || collapsedAxes[axis] {
+			return nil, errors.Errorf("Gather: unsupported collapsedSliceAxis %d", axis)
 		}
 		collapsedAxes[axis] = true
 	}
 	if len(collapsedSliceAxes)+len(offsetOutputAxes) != operandRank {
 		return nil, errors.Errorf("Gather: len(collapsedSliceAxes) (%d) + len(offsetOutputAxes) (%d) must equal operand rank (%d)", len(collapsedSliceAxes), len(offsetOutputAxes), operandRank)
 	}
-	for i := range k {
-		if sliceSizes[i] != 1 {
-			return nil, errors.Errorf("Gather: indexed axis %d has sliceSize %d, want 1", i, sliceSizes[i])
-		}
-	}
-	for i := k; i < operandRank; i++ {
-		if sliceSizes[i] < 0 && sliceSizes[i] != shapes.DynamicDim {
-			return nil, errors.Errorf("Gather: unsupported sliceSize %d for axis %d", sliceSizes[i], i)
+	for axis := range operandRank {
+		if sliceSizes[axis] < 0 && sliceSizes[axis] != shapes.DynamicDim {
+			return nil, errors.Errorf("Gather: unsupported sliceSize %d for axis %d", sliceSizes[axis], axis)
 		}
 	}
 	indicesShape, err := f.bld.OpShape(startIndices)
@@ -706,7 +706,21 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
-	operandDims, err := tf.Mod().CallS("shape", opEl.Obj, tfTargetType)
+	operandObject := opEl.Obj
+	unindexedAxes := make([]int, 0, operandRank-k)
+	for axis := range operandRank {
+		if !indexedAxes[axis] {
+			unindexedAxes = append(unindexedAxes, axis)
+		}
+	}
+	operandPermutation := append(slices.Clone(startIndexMap), unindexedAxes...)
+	if !isIdentityPermutation(operandPermutation) {
+		operandObject, err = tf.Mod().CallS("transpose", operandObject, operandPermutation)
+		if err != nil {
+			return nil, err
+		}
+	}
+	operandDims, err := tf.Mod().CallS("shape", operandObject, tfTargetType)
 	if err != nil {
 		return nil, err
 	}
@@ -732,18 +746,22 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		if err != nil {
 			return nil, err
 		}
-		gathered, err = tf.Mod().CallS("gather", opEl.Obj, squeezedIndices)
+		gathered, err = tf.Mod().CallS("gather", operandObject, squeezedIndices)
 	} else {
-		gathered, err = tf.Mod().CallS("gather_nd", opEl.Obj, clampedIndices)
+		gathered, err = tf.Mod().CallS("gather_nd", operandObject, clampedIndices)
 	}
 	if err != nil {
 		return nil, err
 	}
-	uncollapsedPositions := make([]int, k)
-	nextPosition := batchRank + (operandRank - k)
-	for axis := range k {
+	operandAxisPosition := make([]int, operandRank)
+	nextPosition := batchRank
+	for _, axis := range unindexedAxes {
+		operandAxisPosition[axis] = nextPosition
+		nextPosition++
+	}
+	for _, axis := range startIndexMap {
 		if !collapsedAxes[axis] {
-			uncollapsedPositions[axis] = nextPosition
+			operandAxisPosition[axis] = nextPosition
 			nextPosition++
 			gathered, err = tf.Mod().CallS("expand_dims", gathered, -1)
 			if err != nil {
@@ -759,12 +777,7 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	}
 	outputPermutation := slices.Repeat([]int{-1}, outputRank)
 	for offsetIndex, outputAxis := range offsetOutputAxes {
-		operandAxis := nonCollapsedAxes[offsetIndex]
-		if operandAxis < k {
-			outputPermutation[outputAxis] = uncollapsedPositions[operandAxis]
-		} else {
-			outputPermutation[outputAxis] = batchRank + operandAxis - k
-		}
+		outputPermutation[outputAxis] = operandAxisPosition[nonCollapsedAxes[offsetIndex]]
 	}
 	batchCursor := 0
 	for outputAxis := range outputRank {
