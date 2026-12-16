@@ -1119,6 +1119,94 @@ func (f *Function) ShiftRightLogical(lhs compute.Value, rhs compute.Value) (comp
 	return binaryBitwiseOp("right_shift", lhs, rhs)
 }
 
+func unsignedIntInfo(dtype dtypes.DType) (dtypes.DType, int, error) {
+	switch dtype {
+	case dtypes.Int32, dtypes.Uint32:
+		return dtypes.Uint32, 32, nil
+	case dtypes.Int64, dtypes.Uint64:
+		return dtypes.Uint64, 64, nil
+	default:
+		return dtypes.InvalidDType, 0, errors.Errorf("unsupported integer dtype %s", dtype)
+	}
+}
+
+func unsignedScalarConstant(f *Function, dtype dtypes.DType, v uint64) (compute.Value, error) {
+	switch dtype {
+	case dtypes.Uint32:
+		return f.Constant([]uint32{uint32(v)})
+	case dtypes.Uint64:
+		return f.Constant([]uint64{v})
+	default:
+		return nil, errors.Errorf("unsupported unsigned integer dtype %s", dtype)
+	}
+}
+
+// BitCount returns the element-wise number of set bits (population count) in operand.
+func (f *Function) BitCount(operand compute.Value) (compute.Value, error) {
+	shape, err := f.bld.OpShape(operand)
+	if err != nil {
+		return nil, err
+	}
+	if !shape.DType.IsInt() {
+		return nil, errors.Errorf("BitCount: operand must have an integer dtype, got %s", shape.DType)
+	}
+	xEl, err := pyelts.CastFrom(operand)
+	if err != nil {
+		return nil, err
+	}
+	countsObj, err := tfraw.Mod().CallSKwargs("PopulationCount", map[string]any{"x": xEl.Obj})
+	if err != nil {
+		return nil, err
+	}
+	return f.ConvertDType(pyelts.New(countsObj), shape.DType)
+}
+
+// Clz returns the element-wise count of leading zero bits in x.
+func (f *Function) Clz(x compute.Value) (compute.Value, error) {
+	shape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	unsignedDType, bitWidth, err := unsignedIntInfo(shape.DType)
+	if err != nil {
+		return nil, errors.Wrap(err, "Clz")
+	}
+	y := x
+	if shape.DType != unsignedDType {
+		if y, err = f.Bitcast(x, unsignedDType); err != nil {
+			return nil, err
+		}
+	}
+	// Smear the highest set bit into all lower bit positions so the inverted
+	// value has 1s solely in the leading zero positions.
+	for shift := uint64(1); shift < uint64(bitWidth); shift <<= 1 {
+		shiftVal, err := unsignedScalarConstant(f, unsignedDType, shift)
+		if err != nil {
+			return nil, err
+		}
+		shifted, err := f.ShiftRightLogical(y, shiftVal)
+		if err != nil {
+			return nil, err
+		}
+		if y, err = f.BitwiseOr(y, shifted); err != nil {
+			return nil, err
+		}
+	}
+	inv, err := f.BitwiseNot(y)
+	if err != nil {
+		return nil, err
+	}
+	invEl, err := pyelts.CastFrom(inv)
+	if err != nil {
+		return nil, err
+	}
+	countsObj, err := tfraw.Mod().CallSKwargs("PopulationCount", map[string]any{"x": invEl.Obj})
+	if err != nil {
+		return nil, err
+	}
+	return f.ConvertDType(pyelts.New(countsObj), shape.DType)
+}
+
 // ReduceSum reduces x over the axes selected, taking the sum of the slices reduced.
 // If no axes are given, it reduces the full array.
 func (f *Function) ReduceSum(x compute.Value, axes ...int) (compute.Value, error) {

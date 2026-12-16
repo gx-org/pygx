@@ -1,0 +1,35 @@
+package gxtftests
+
+import "math"
+
+func BitCountInt32[S []int](x [S...]int32) [S...]int32 {
+	return math.BitCount(x)
+}
+
+func BitCountInt64[S []int](x [S...]int64) [S...]int64 {
+	return math.BitCount(x)
+}
+
+func BitCountUint32[S []int](x [S...]uint32) [S...]uint32 {
+	return math.BitCount(x)
+}
+
+func BitCountUint64[S []int](x [S...]uint64) [S...]uint64 {
+	return math.BitCount(x)
+}
+
+func ClzInt32[S []int](x [S...]int32) [S...]int32 {
+	return math.Clz(x)
+}
+
+func ClzInt64[S []int](x [S...]int64) [S...]int64 {
+	return math.Clz(x)
+}
+
+func ClzUint32[S []int](x [S...]uint32) [S...]uint32 {
+	return math.Clz(x)
+}
+
+func ClzUint64[S []int](x [S...]uint64) [S...]uint64 {
+	return math.Clz(x)
+}
