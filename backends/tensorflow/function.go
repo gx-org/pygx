@@ -499,6 +499,23 @@ func clampIndicesToWindow(indices, axisDims, windowDims, tfTargetType *gopy.Obje
 	return tfmath.Mod().CallS("maximum", clampedMax, zero)
 }
 
+func normalizeGatherStartIndices(indicesObj *gopy.Object, indicesRank, indexVectorAxis int) (*gopy.Object, error) {
+	if indexVectorAxis == indicesRank {
+		return tf.Mod().CallS("expand_dims", indicesObj, -1)
+	}
+	if indexVectorAxis < indicesRank-1 {
+		permutation := make([]int, 0, indicesRank)
+		for axis := range indicesRank {
+			if axis != indexVectorAxis {
+				permutation = append(permutation, axis)
+			}
+		}
+		permutation = append(permutation, indexVectorAxis)
+		return tf.Mod().CallS("transpose", indicesObj, permutation)
+	}
+	return indicesObj, nil
+}
+
 // Gather returns the Op that gathers slices from operand at the indices specified by startIndices.
 func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis int, offsetOutputAxes, collapsedSliceAxes, startIndexMap, sliceSizes []int, indicesAreSorted bool) (compute.Value, error) {
 	opEl, err := pyelts.CastFrom(operand)
@@ -531,24 +548,34 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 			return nil, errors.Errorf("Gather: unsupported sliceSize %d for axis %d", sliceSizes[i], i)
 		}
 	}
-	if indexVectorAxis < 0 || len(offsetOutputAxes) != len(sliceSizes)-k {
-		return nil, errors.Errorf("Gather: unsupported indexVectorAxis %d or offsetOutputAxes %v", indexVectorAxis, offsetOutputAxes)
-	}
-	for i, axis := range offsetOutputAxes {
-		if axis != indexVectorAxis+i {
-			return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v for indexVectorAxis %d", offsetOutputAxes, indexVectorAxis)
-		}
-	}
 	indicesShape, err := f.bld.OpShape(startIndices)
 	if err != nil {
 		return nil, err
 	}
-	indicesObj := indicesEl.Obj
-	if indexVectorAxis == 0 && k == 1 {
-		indicesObj, err = tf.Mod().CallS("reshape", indicesObj, []int{1})
-		if err != nil {
-			return nil, err
+	indicesRank := indicesShape.Rank()
+	if indexVectorAxis < 0 || indexVectorAxis > indicesRank {
+		return nil, errors.Errorf("Gather: indexVectorAxis %d out of range [0, %d]", indexVectorAxis, indicesRank)
+	}
+	batchRank := indicesRank
+	if indexVectorAxis < indicesRank {
+		batchRank--
+		if vectorSize := indicesShape.Dimensions[indexVectorAxis]; vectorSize != shapes.DynamicDim && vectorSize != k {
+			return nil, errors.Errorf("Gather: startIndexMap length (%d) must match index vector size (%d)", k, vectorSize)
 		}
+	} else if k != 1 {
+		return nil, errors.Errorf("Gather: implicit indexVectorAxis %d requires startIndexMap length 1, got %d", indexVectorAxis, k)
+	}
+	if len(offsetOutputAxes) != len(sliceSizes)-k {
+		return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v for operand rank %d", offsetOutputAxes, len(sliceSizes))
+	}
+	for i, axis := range offsetOutputAxes {
+		if axis != batchRank+i {
+			return nil, errors.Errorf("Gather: unsupported offsetOutputAxes %v (want %d..%d)", offsetOutputAxes, batchRank, batchRank+len(offsetOutputAxes)-1)
+		}
+	}
+	indicesObj, err := normalizeGatherStartIndices(indicesEl.Obj, indicesRank, indexVectorAxis)
+	if err != nil {
+		return nil, err
 	}
 	targetDType := dtypes.Int64
 	if indicesShape.DType == dtypes.Int32 {

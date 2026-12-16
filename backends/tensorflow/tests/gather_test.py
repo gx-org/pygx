@@ -182,6 +182,47 @@ class TfGatherTest(tf.test.TestCase):
             np.array(expected_gradient, dtype=np.float32), gradient
         )
 
+  def test_gather_slices_general_index_vector_axis(self):
+    operand_3x3 = tf.constant(
+        [[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=tf.float32
+    )
+    self.assertAllEqual(
+        np.array([[7, 8, 9], [1, 2, 3]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesImplicitIndexVectorAxis,
+            operand_3x3,
+            tf.constant([2, 0], dtype=tf.int32),
+        ),
+    )
+
+    operand_1d = tf.constant([10, 20, 30, 40], dtype=tf.float32)
+    scalar_index = tf.constant(1, dtype=tf.int32)
+    for evaluate in (
+        gxtftests.GatherSlicesScalarIndices,
+        tf.function(gxtftests.GatherSlicesScalarIndices),
+        tf.function(gxtftests.GatherSlicesScalarIndices, jit_compile=True),
+    ):
+      row_result, scalar_result = evaluate(
+          operand_3x3, operand_1d, scalar_index
+      )
+      self.assertAllEqual(np.array([4, 5, 6], dtype=np.float32), row_result)
+      self.assertAllEqual(np.float32(20), scalar_result)
+
+    matrix_operand = tf.constant(
+        [[0, 1, 2, 3], [10, 11, 12, 13], [20, 21, 22, 23]], dtype=tf.int32
+    )
+    middle_indices = tf.constant(
+        [[[0, 2], [1, 3]], [[1, 0], [2, 0]]], dtype=tf.int32
+    )
+    self.assertAllEqual(
+        np.array([[1, 23], [12, 0]], dtype=np.int32),
+        self._eval(
+            gxtftests.GatherSlicesMiddleIndexVectorAxis,
+            matrix_operand,
+            middle_indices,
+        ),
+    )
+
 
 if __name__ == "__main__":
   absltest.main()
