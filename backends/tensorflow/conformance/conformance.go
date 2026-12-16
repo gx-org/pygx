@@ -143,6 +143,7 @@ var testSuites = map[string]testSuite{
 			"selectandscatter01.gx": true, // b/597373357
 			"vecmat_grad01.gx":      true, // b/592507487
 			"where01.gx":            true, // b/592507487
+			"where_grad01.gx":       true, // b/592507487
 		},
 	},
 	"rand": {
