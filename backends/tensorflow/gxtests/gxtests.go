@@ -34,6 +34,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/interp/eagereval"
 	"github.com/gx-org/pygx/backends/tensorflow"
@@ -164,6 +166,107 @@ func testTensorFlowBackend(t *testing.T) {
 				_, err := fn.Gather(operand, indices, 1, tc.offsetOutputAxes, []int{0}, []int{0}, []int{1, 2, 2}, false)
 				if err == nil || !strings.Contains(err.Error(), tc.wantErrSubstr) {
 					t.Errorf("Gather() err = %v, want substring %q", err, tc.wantErrSubstr)
+				}
+			})
+		}
+	})
+	t.Run("Transpose", testTranspose)
+}
+
+func testTranspose(t *testing.T) {
+	rtm := tensorflow.New(pygx.Builder())
+	bld := rtm.Backend().Builder("transpose")
+	fn := bld.Main()
+
+	t.Run("scalar_empty_perm", func(t *testing.T) {
+		scalar, err := fn.Constant([]float32{42.5})
+		if err != nil {
+			t.Fatalf("Constant failed: %v", err)
+		}
+		out, err := fn.Transpose(scalar)
+		if err != nil {
+			t.Fatalf("Transpose(scalar) failed: %v", err)
+		}
+		gotShape, err := bld.OpShape(out)
+		if err != nil {
+			t.Fatalf("OpShape failed: %v", err)
+		}
+		if gotShape.DType != dtypes.Float32 || gotShape.Rank() != 0 {
+			t.Fatalf("got shape %s, want scalar float32", gotShape)
+		}
+		el, err := pyelts.CastFrom(out)
+		if err != nil {
+			t.Fatalf("CastFrom failed: %v", err)
+		}
+		gotAtom, err := el.ToAtom()
+		if err != nil {
+			t.Fatalf("ToAtom failed: %v", err)
+		}
+		if gotAtom != float32(42.5) {
+			t.Errorf("Transpose(scalar) = %v, want 42.5", gotAtom)
+		}
+	})
+
+	t.Run("bool_2d", func(t *testing.T) {
+		x, err := fn.Constant([]bool{true, false, false, false, true, true}, 2, 3)
+		if err != nil {
+			t.Fatalf("Constant failed: %v", err)
+		}
+		out, err := fn.Transpose(x, 1, 0)
+		if err != nil {
+			t.Fatalf("Transpose(bool2D, 1, 0) failed: %v", err)
+		}
+		gotShape, err := bld.OpShape(out)
+		if err != nil {
+			t.Fatalf("OpShape failed: %v", err)
+		}
+		if gotShape.DType != dtypes.Bool || !slices.Equal(gotShape.Dimensions, []int{3, 2}) {
+			t.Fatalf("got shape %s, want [3, 2] bool", gotShape)
+		}
+		el, err := pyelts.CastFrom(out)
+		if err != nil {
+			t.Fatalf("CastFrom failed: %v", err)
+		}
+		ha, err := el.ToHostArray()
+		if err != nil {
+			t.Fatalf("ToHostArray failed: %v", err)
+		}
+		got, ok := ha.FlatData().([]bool)
+		if !ok {
+			t.Fatalf("got flat type %T, want []bool", ha.FlatData())
+		}
+		want := []bool{true, false, false, true, false, true}
+		if !slices.Equal(got, want) {
+			t.Errorf("Transpose(bool2D) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("validation_errors", func(t *testing.T) {
+		scalar, err := fn.Constant([]float32{1.0})
+		if err != nil {
+			t.Fatalf("Constant(scalar) failed: %v", err)
+		}
+		mat, err := fn.Constant([]float32{1, 2, 3, 4, 5, 6}, 2, 3)
+		if err != nil {
+			t.Fatalf("Constant(mat) failed: %v", err)
+		}
+		errorCases := []struct {
+			name    string
+			operand compute.Value
+			perm    []int
+		}{
+			{name: "nil_operand", operand: nil, perm: nil},
+			{name: "scalar_non_empty_perm", operand: scalar, perm: []int{0}},
+			{name: "too_few_axes", operand: mat, perm: []int{0}},
+			{name: "too_many_axes", operand: mat, perm: []int{0, 1, 2}},
+			{name: "negative_axis", operand: mat, perm: []int{-1, 0}},
+			{name: "out_of_range_axis", operand: mat, perm: []int{0, 2}},
+			{name: "duplicate_axis", operand: mat, perm: []int{0, 0}},
+		}
+		for _, tc := range errorCases {
+			t.Run(tc.name, func(t *testing.T) {
+				if _, err := fn.Transpose(tc.operand, tc.perm...); err == nil {
+					t.Errorf("Transpose(%s, %v) succeeded, want error", tc.name, tc.perm)
 				}
 			})
 		}

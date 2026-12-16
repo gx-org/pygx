@@ -2353,3 +2353,21 @@ func (f *Function) DotGeneral(
 	}
 	return result, nil
 }
+
+// Transpose axes of x.
+// There must be one value in permutation for each axis in x.
+// The output will have: output.Shape.Dimension[i] = x.Shape.Dimension[permutation[i]].
+func (f *Function) Transpose(x compute.Value, permutation ...int) (compute.Value, error) {
+	xEl, err := pyelts.CastFrom(x)
+	if err != nil {
+		return nil, err
+	}
+	xShape, err := f.bld.OpShape(x)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := shapeinference.Transpose(xShape, permutation); err != nil {
+		return nil, err
+	}
+	return pyelts.NewE(tf.Mod().CallS("transpose", xEl.Obj, permutation))
+}
