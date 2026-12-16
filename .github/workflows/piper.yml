@@ -1,0 +1,87 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Merge the piper branch into the main branch.
+#
+# Copybara exports google3/third_party/gxlang/pygx to the piper branch (see the
+# piper_to_github workflow in third_party/gxlang/pygx/copy.bara.sky). piper is
+# the source of truth: main only publishes it.
+#
+# Copybara does not export, modify, or delete .github/** (see EXCLUDE_GIT_FILES
+# in third_party/gxlang/gx.bara.sky), so this file is maintained on GitHub, in
+# the piper branch: a push to piper runs the version of this file in the pushed
+# commit.
+#
+# There are no build or test steps yet: the exported Python code still imports
+# google3 modules and finds the Go functions in the running binary
+# (ctypes.CDLL(None)), and the repository has no go.mod or Python packaging.
+
+name: Piper
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["piper"]
+
+# Queue runs instead of running them in parallel: overlapping runs start from
+# the same commit and all but the first one fail to push.
+concurrency:
+  group: piper-to-main
+  cancel-in-progress: false
+
+jobs:
+
+  MergeToMain:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Setup an identity
+      run: git config user.email "noreply@github.com" && git config user.name "Github Action"
+
+    - name: Checkout the main branch
+      run: git checkout -B main origin/main
+
+    - name: Merge piper (the source of truth) into main
+      id: merge
+      # Merge origin/piper rather than the commit that triggered the run, which
+      # is stale for queued runs. Record piper as merged but replace the content
+      # of main with the content of piper, so that piper overrides any change
+      # made in main.
+      run: |
+        if git merge-base --is-ancestor origin/piper main; then
+          echo "main already contains piper: nothing to merge."
+          echo "merged=false" >> "$GITHUB_OUTPUT"
+        else
+          git merge -s ours --no-commit origin/piper
+          git read-tree -u --reset origin/piper
+          git commit -m "Merge piper into main."
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Add build and test steps here, once the Go library can be built and the
+    # Python tests can run outside of google3.
+
+    - name: Push to main
+      if: steps.merge.outputs.merged == 'true'
+      run: |
+        git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git
+        git push origin main
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
