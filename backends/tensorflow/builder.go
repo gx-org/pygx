@@ -17,6 +17,7 @@ package tensorflow
 import (
 	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/notimplemented"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/pygx/internal/pyelts"
 )
@@ -24,6 +25,7 @@ import (
 // Builder implements compute.Builder for TensorFlow.
 type Builder struct {
 	name string
+	notimplemented.Builder
 }
 
 var _ compute.Builder = (*Builder)(nil)
