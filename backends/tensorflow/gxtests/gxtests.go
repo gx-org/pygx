@@ -158,13 +158,14 @@ func testTensorFlowBackend(t *testing.T) {
 		}{
 			{"duplicate_offset_output_axes", []int{0, 0}, []int{0}, []int{0}, []int{1, 2, 2}, "invalid or duplicate offsetOutputAxis"},
 			{"wrong_length_offset_output_axes", []int{0}, []int{0}, []int{0}, []int{1, 2, 2}, "offsetOutputAxes"},
+			{"wrong_length_slice_sizes", []int{1, 2}, []int{0}, []int{0}, []int{1, 2}, "sliceSizes length"},
 			{"negative_start_index_map", []int{1, 2}, []int{0}, []int{-1}, []int{1, 2, 2}, "invalid or duplicate"},
 			{"out_of_range_start_index_map", []int{1, 2}, []int{0}, []int{3}, []int{1, 2, 2}, "invalid or duplicate"},
 			{"duplicate_start_index_map", []int{1, 2}, []int{0}, []int{0, 0}, []int{1, 2, 2}, "invalid or duplicate"},
 			{"indexed_non_unit_slice", []int{1, 2}, []int{0}, []int{0}, []int{2, 2, 2}, "want 1"},
 			{"negative_collapsed_axis", []int{1, 2}, []int{-1}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
 			{"out_of_range_collapsed_axis", []int{1, 2}, []int{3}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
-			{"unindexed_collapsed_axis", []int{1, 2}, []int{1}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
+			{"collapsed_non_unit_slice", []int{1, 2}, []int{1}, []int{0}, []int{1, 2, 2}, "want 1"},
 			{"duplicate_collapsed_axis", []int{1}, []int{0, 0}, []int{0}, []int{1, 2, 2}, "collapsedSliceAxis"},
 			{"negative_slice_size", []int{1, 2}, []int{0}, []int{0}, []int{1, -2, 2}, "unsupported sliceSize"},
 		} {

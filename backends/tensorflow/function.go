@@ -635,7 +635,14 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
-	operandRank := len(sliceSizes)
+	operandShape, err := f.bld.OpShape(operand)
+	if err != nil {
+		return nil, err
+	}
+	operandRank := operandShape.Rank()
+	if len(sliceSizes) != operandRank {
+		return nil, errors.Errorf("Gather: sliceSizes length (%d) must match operand rank (%d)", len(sliceSizes), operandRank)
+	}
 	k := len(startIndexMap)
 	if k == 0 || k > operandRank {
 		return nil, errors.Errorf("Gather: unsupported startIndexMap length %d for operand rank %d", k, operandRank)
@@ -652,8 +659,11 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	}
 	collapsedAxes := make([]bool, operandRank)
 	for _, axis := range collapsedSliceAxes {
-		if axis < 0 || axis >= operandRank || !indexedAxes[axis] || collapsedAxes[axis] {
-			return nil, errors.Errorf("Gather: unsupported collapsedSliceAxis %d", axis)
+		if axis < 0 || axis >= operandRank || collapsedAxes[axis] {
+			return nil, errors.Errorf("Gather: invalid or duplicate collapsedSliceAxis %d for operand rank %d", axis, operandRank)
+		}
+		if sliceSizes[axis] != 1 {
+			return nil, errors.Errorf("Gather: collapsed axis %d has sliceSize %d, want 1", axis, sliceSizes[axis])
 		}
 		collapsedAxes[axis] = true
 	}
@@ -690,6 +700,35 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		}
 		offsetSeen[axis] = true
 	}
+	operandObject := opEl.Obj
+	sliceBounds := slices.Repeat([]int{-1}, operandRank)
+	needsSlice := false
+	var squeezeAxes []int
+	for axis := range operandRank {
+		if indexedAxes[axis] {
+			continue
+		}
+		// NOMUTANTS(LCR): Fast-path optimization skipping full-axis tf.slice when sliceSizes matches operand dimension; output values are identical.
+		if sliceSizes[axis] != shapes.DynamicDim && sliceSizes[axis] != operandShape.Dimensions[axis] {
+			sliceBounds[axis] = sliceSizes[axis]
+			needsSlice = true
+		}
+		if collapsedAxes[axis] {
+			squeezeAxes = append(squeezeAxes, axis)
+		}
+	}
+	if needsSlice {
+		operandObject, err = tf.Mod().CallS("slice", operandObject, make([]int, operandRank), sliceBounds)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(squeezeAxes) > 0 {
+		operandObject, err = tf.Mod().CallS("squeeze", operandObject, squeezeAxes)
+		if err != nil {
+			return nil, err
+		}
+	}
 	indicesObj, err := normalizeGatherStartIndices(indicesEl.Obj, indicesRank, indexVectorAxis)
 	if err != nil {
 		return nil, err
@@ -706,14 +745,26 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	if err != nil {
 		return nil, err
 	}
-	operandObject := opEl.Obj
-	unindexedAxes := make([]int, 0, operandRank-k)
+	positionInOperand := make([]int, operandRank)
+	remainingUnindexedAxes := make([]int, 0, operandRank-k)
+	currentPosition := 0
 	for axis := range operandRank {
+		if !indexedAxes[axis] && collapsedAxes[axis] {
+			continue
+		}
+		positionInOperand[axis] = currentPosition
+		currentPosition++
 		if !indexedAxes[axis] {
-			unindexedAxes = append(unindexedAxes, axis)
+			remainingUnindexedAxes = append(remainingUnindexedAxes, axis)
 		}
 	}
-	operandPermutation := append(slices.Clone(startIndexMap), unindexedAxes...)
+	operandPermutation := make([]int, 0, currentPosition)
+	for _, axis := range startIndexMap {
+		operandPermutation = append(operandPermutation, positionInOperand[axis])
+	}
+	for _, axis := range remainingUnindexedAxes {
+		operandPermutation = append(operandPermutation, positionInOperand[axis])
+	}
 	if !isIdentityPermutation(operandPermutation) {
 		operandObject, err = tf.Mod().CallS("transpose", operandObject, operandPermutation)
 		if err != nil {
@@ -755,7 +806,7 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	}
 	operandAxisPosition := make([]int, operandRank)
 	nextPosition := batchRank
-	for _, axis := range unindexedAxes {
+	for _, axis := range remainingUnindexedAxes {
 		operandAxisPosition[axis] = nextPosition
 		nextPosition++
 	}
