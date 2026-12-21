@@ -301,6 +301,33 @@ class TfGatherTest(tf.test.TestCase):
       gradient = tf.convert_to_tensor(tape.gradient(gathered, operand))
       self.assertAllEqual(expected_gradient, gradient)
 
+  def test_gather_slices_unindexed_slicing(self):
+    operand = tf.constant(np.arange(15, dtype=np.float32).reshape(3, 5))
+    indices = tf.constant([[2], [0]], dtype=tf.int32)
+    self.assertAllEqual(
+        np.array([10, 0], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesCollapsedUnindexedAxis, operand, indices
+        ),
+    )
+    self.assertAllEqual(
+        np.array([[10, 11], [0, 1]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesSlicedUnindexedAxis, operand, indices
+        ),
+    )
+    self.assertEqual(
+        self._eval(
+            gxtftests.GatherSlicesEmptyUnindexedAxis, operand, indices
+        ).shape,
+        (2, 0),
+    )
+    self.assertAllEqual(
+        np.array([[10], [0]], dtype=np.float32),
+        self._eval(
+            gxtftests.GatherSlicesUncollapsedUnitUnindexedAxis, operand, indices
+        ),
+    )
 
 if __name__ == "__main__":
   absltest.main()

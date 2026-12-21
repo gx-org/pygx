@@ -79,3 +79,23 @@ func GatherSlicesReversedStartIndexMap(operand [2][3]int32, startIndices [2][2]i
 func GatherSlicesComplex4D(operand [4][3][2][2]float32, startIndices [3][3][2]int32) [3][3][2][1]float32 {
 	return shape.GatherSlices[1, []int{1, 3}, []int{0, 2}, []int{0, 2, 3}, []int{1, 3, 1, 1}, false](operand, startIndices)
 }
+
+// GatherSlicesCollapsedUnindexedAxis collapses an unindexed axis alongside an indexed axis.
+func GatherSlicesCollapsedUnindexedAxis(operand [3][5]float32, startIndices [2][1]int32) [2]float32 {
+	return shape.GatherSlices[1, []int{}, []int{0, 1}, []int{0}, []int{1, 1}, false](operand, startIndices)
+}
+
+// GatherSlicesSlicedUnindexedAxis slices an unindexed axis to a smaller window without collapsing it.
+func GatherSlicesSlicedUnindexedAxis(operand [3][5]float32, startIndices [2][1]int32) [2][2]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 2}, false](operand, startIndices)
+}
+
+// GatherSlicesEmptyUnindexedAxis slices an unindexed axis to size zero.
+func GatherSlicesEmptyUnindexedAxis(operand [3][5]float32, startIndices [2][1]int32) [2][0]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 0}, false](operand, startIndices)
+}
+
+// GatherSlicesUncollapsedUnitUnindexedAxis retains a sliced size-1 unindexed axis.
+func GatherSlicesUncollapsedUnitUnindexedAxis(operand [3][5]float32, startIndices [2][1]int32) [2][1]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 1}, false](operand, startIndices)
+}
