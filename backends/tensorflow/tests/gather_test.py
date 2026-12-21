@@ -329,5 +329,36 @@ class TfGatherTest(tf.test.TestCase):
         ),
     )
 
+  def test_gather_slices_multi_axis_empty_trailing_and_scalar_gradient(self):
+    empty_trailing_result = self._eval(
+        gxtftests.GatherSlicesEmptyTrailingMultiAxis,
+        tf.zeros((3, 4, 0), dtype=tf.float32),
+        tf.constant([[0, 1], [2, 3]], dtype=tf.int32),
+    )
+    self.assertEqual(empty_trailing_result.shape, (2, 0))
+
+    scalar_operand = tf.constant(
+        [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], dtype=tf.float32
+    )
+    scalar_indices = tf.constant([99, -1], dtype=tf.int32)
+    expected_gradient = np.array(
+        [[0.0, 0.0], [0.0, 0.0], [1.0, 0.0]], dtype=np.float32
+    )
+    for evaluate in (
+        gxtftests.GatherSlices2DScalar,
+        tf.function(gxtftests.GatherSlices2DScalar),
+        tf.function(gxtftests.GatherSlices2DScalar, jit_compile=True),
+    ):
+      with tf.GradientTape() as tape:
+        tape.watch(scalar_operand)
+        scalar_output = evaluate(scalar_operand, scalar_indices)
+      self.assertEqual(scalar_output.shape, ())
+      self.assertAllEqual(np.float32(5.0), scalar_output)
+      gradient = tf.convert_to_tensor(
+          tape.gradient(scalar_output, scalar_operand)
+      )
+      self.assertAllEqual(expected_gradient, gradient)
+
+
 if __name__ == "__main__":
   absltest.main()
