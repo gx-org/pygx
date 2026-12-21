@@ -99,3 +99,13 @@ func GatherSlicesEmptyUnindexedAxis(operand [3][5]float32, startIndices [2][1]in
 func GatherSlicesUncollapsedUnitUnindexedAxis(operand [3][5]float32, startIndices [2][1]int32) [2][1]float32 {
 	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 1}, false](operand, startIndices)
 }
+
+// GatherSlicesEmptyTrailingMultiAxis gathers with multiple indexed axes and a zero-sized trailing unindexed axis.
+func GatherSlicesEmptyTrailingMultiAxis(operand [3][4][0]float32, startIndices [2][2]int32) [2][0]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0, 1}, []int{0, 1}, []int{1, 1, 0}, false](operand, startIndices)
+}
+
+// GatherSlices2DScalar gathers a single scalar element from a 2D array using a 2-element index vector.
+func GatherSlices2DScalar(operand [3][2]float32, startIndices [2]int32) float32 {
+	return shape.GatherSlices[0, []int{}, []int{0, 1}, []int{0, 1}, []int{1, 1}, false](operand, startIndices)
+}

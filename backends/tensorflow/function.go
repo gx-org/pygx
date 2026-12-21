@@ -625,6 +625,64 @@ func normalizeGatherStartIndices(indicesObj *gopy.Object, indicesRank, indexVect
 	return indicesObj, nil
 }
 
+// gatherMultiAxis flattens the leading indexCount indexed axes of operandObject
+// and linearizes gatherIndices so multi-axis lookups run through tf.gather
+// instead of tf.gather_nd. Unlike tf.gather_nd, tf.gather supports zero-sized
+// trailing dimensions and rank-0 gradients on TensorFlow CPU.
+func gatherMultiAxis(operandObject, gatherIndices, operandDimensions, indexedDimensions *gopy.Object, indexCount, unindexedRank int) (*gopy.Object, error) {
+	unstackedDimensions, err := tf.Mod().CallS("unstack", indexedDimensions, indexCount)
+	if err != nil {
+		return nil, err
+	}
+	dimensionParts, err := unstackedDimensions.GoSlice()
+	if err != nil {
+		return nil, err
+	}
+	unstackedIndices, err := tf.Mod().CallSKwargs("unstack", map[string]any{"axis": -1}, gatherIndices, indexCount)
+	if err != nil {
+		return nil, err
+	}
+	indexParts, err := unstackedIndices.GoSlice()
+	if err != nil {
+		return nil, err
+	}
+	flattenedIndex := indexParts[0]
+	flattenedSize := dimensionParts[0]
+	for axisIndex := 1; axisIndex < indexCount; axisIndex++ {
+		scaledIndex, err := tfmath.Mod().CallS("multiply", flattenedIndex, dimensionParts[axisIndex])
+		if err != nil {
+			return nil, err
+		}
+		flattenedIndex, err = tfmath.Mod().CallS("add", scaledIndex, indexParts[axisIndex])
+		if err != nil {
+			return nil, err
+		}
+		flattenedSize, err = tfmath.Mod().CallS("multiply", flattenedSize, dimensionParts[axisIndex])
+		if err != nil {
+			return nil, err
+		}
+	}
+	flattenedShape, err := tf.Mod().CallS("expand_dims", flattenedSize, 0)
+	if err != nil {
+		return nil, err
+	}
+	if unindexedRank > 0 {
+		trailingDimensions, err := tf.Mod().CallS("slice", operandDimensions, []int{indexCount}, []int{unindexedRank})
+		if err != nil {
+			return nil, err
+		}
+		flattenedShape, err = tf.Mod().CallS("concat", []*gopy.Object{flattenedShape, trailingDimensions}, 0)
+		if err != nil {
+			return nil, err
+		}
+	}
+	flattenedOperand, err := tf.Mod().CallS("reshape", operandObject, flattenedShape)
+	if err != nil {
+		return nil, err
+	}
+	return tf.Mod().CallS("gather", flattenedOperand, flattenedIndex)
+}
+
 // Gather returns the Op that gathers slices from operand at the indices specified by startIndices.
 func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis int, offsetOutputAxes, collapsedSliceAxes, startIndexMap, sliceSizes []int, indicesAreSorted bool) (compute.Value, error) {
 	opEl, err := pyelts.CastFrom(operand)
@@ -734,7 +792,9 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		return nil, err
 	}
 	targetDType := dtypes.Int64
-	if indicesShape.DType == dtypes.Int32 {
+	if k == 1 && indicesShape.DType == dtypes.Int32 {
+		// Multi-axis indexing uses int64 so flattened axis products and linear
+		// strides cannot overflow int32.
 		targetDType = dtypes.Int32
 	}
 	tfTargetType, err := tfDType(targetDType)
@@ -789,9 +849,6 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 	}
 	var gathered *gopy.Object
 	if k == 1 {
-		// Use tf.gather for single-axis indexing so rank-0 outputs have valid
-		// gradients (tf.gather_nd's ScatterNd gradient rejects scalar updates)
-		// and zero-sized trailing dimensions work on CPU.
 		var squeezedIndices *gopy.Object
 		squeezedIndices, err = tf.Mod().CallS("squeeze", clampedIndices, []int{-1})
 		if err != nil {
@@ -799,7 +856,7 @@ func (f *Function) Gather(operand, startIndices compute.Value, indexVectorAxis i
 		}
 		gathered, err = tf.Mod().CallS("gather", operandObject, squeezedIndices)
 	} else {
-		gathered, err = tf.Mod().CallS("gather_nd", operandObject, clampedIndices)
+		gathered, err = gatherMultiAxis(operandObject, clampedIndices, operandDims, indexedDims, k, len(remainingUnindexedAxes))
 	}
 	if err != nil {
 		return nil, err
