@@ -33,14 +33,16 @@ class _Cache:
       return
     del self.__cache[instance]
 
-  def get(self, callee):
-    instance = callee.__self__
-    callee_result = self.__cache.get(instance, None)
+  def get_by_key(self, key, callee):
+    callee_result = self.__cache.get(key, None)
     if callee_result is not None:
       return callee_result
     callee_result = callee()
-    self.__cache[instance] = callee_result
+    self.__cache[key] = callee_result
     return callee_result
+
+  def get(self, callee):
+    return self.get_by_key(callee.__self__, callee)
 
   def clear(self):
     self.__cache = {}
@@ -293,10 +295,6 @@ class Method:
     self.__iface = iface
     self.__name = method.name()
 
-  def __no_cache_build(self):
-    pkg, iface = self.__iface.build()
-    return pkg, iface.find_method(self.__name)
-
   @property
   def interface(self) -> Type:
     return self.__iface
@@ -305,8 +303,14 @@ class Method:
   def device(self) -> cgx.Device:
     return self.__iface.device
 
-  def build(self) -> tuple[cgx.Package, cgx.Function]:
-    return self.__iface.cache.get(self.__no_cache_build)
+  def build_for(self, receiver: Instance) -> tuple[cgx.Package, cgx.Function]:
+    """Returns the package and method specialised for receiver's type."""
+    pkg, _ = self.__iface.build()
+    receiver_type = receiver.value.get_type(pkg)
+    return self.__iface.cache.get_by_key(
+        (self, str(receiver_type)),
+        lambda: (pkg, receiver_type.find_method(self.__name)),
+    )
 
 
 class _BoundMethod:
@@ -319,7 +323,7 @@ class _BoundMethod:
   def __call__(self, *args):
     if super_hot:
       clear_all_cache()
-    pkg, func = self.__method.build()
+    pkg, func = self.__method.build_for(self.__receiver)
     device = self.__method.device
     largs = _process_args(device, func, args)
     ret_values = func.run_method(self.__receiver.value, largs).return_values()
