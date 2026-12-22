@@ -174,6 +174,68 @@ class PygxTest(absltest.TestCase):
     identity_rows = self._generic.IdentityArray2DF32.spec(2)
     np.testing.assert_equal(identity_rows(x).to_host(), x)
 
+  def testGenericStruct_Box(self):
+    data_2x3 = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    box = self._generic.NewBox([2, 3], data_2x3)
+    self.assertIsInstance(box, dyngx.Instance)
+    self.assertEqual(
+        dir(box), ["Add", "Data", "Double", "Scaled", "Shift", "Zero"]
+    )
+    np.testing.assert_array_equal(box.Data.to_host(), data_2x3)
+    np.testing.assert_array_equal(box.Scaled(2.0).to_host(), data_2x3 * 2.0)
+    np.testing.assert_array_equal(box.Double().Data.to_host(), data_2x3 * 2.0)
+    np.testing.assert_array_equal(
+        box.Zero().Data.to_host(), np.zeros_like(data_2x3)
+    )
+    np.testing.assert_array_equal(box.Shift(1.5).Data.to_host(), data_2x3 + 1.5)
+
+    other = self._generic.NewBox(np.ones((2, 3), dtype=np.float32))
+    np.testing.assert_array_equal(box.Add(other).Data.to_host(), data_2x3 + 1.0)
+    np.testing.assert_array_equal(
+        other.Scaled(3.0).to_host(), np.full((2, 3), 3.0, dtype=np.float32)
+    )
+
+    # Distinct receiver specialisations must not collide in the method cache.
+    data_4 = np.array([10, 20, 30, 40], dtype=np.float32)
+    box_4 = self._generic.NewBox(data_4)
+    np.testing.assert_array_equal(box_4.Scaled(0.5).to_host(), data_4 * 0.5)
+
+    for bound_method, args in (
+        (box.Scaled, ()),
+        (box.Scaled, ([2, 3], 2.0)),
+        (box.Double, (1.0,)),
+    ):
+      with self.assertRaises(TypeError):
+        bound_method(*args)
+    with self.assertRaisesRegex(RuntimeError, "cannot use"):
+      box.Add(box_4)
+
+  def testGenericStruct_StVecAndVecPair(self):
+    static_vector_3 = self._generic.NewStVec(
+        np.array([1, 2, 3], dtype=np.float32)
+    )
+    static_vector_2 = self._generic.NewStVec(np.array([4, 5], dtype=np.float32))
+    self.assertIsInstance(static_vector_3, dyngx.Instance)
+    self.assertEqual(dir(static_vector_3), ["ScaleByFirst", "Scaled", "Val"])
+    np.testing.assert_array_equal(static_vector_3.Val.to_host(), [1, 2, 3])
+    np.testing.assert_array_equal(
+        static_vector_3.Scaled(2.0).to_host(), [2, 4, 6]
+    )
+    np.testing.assert_array_equal(
+        static_vector_2.Scaled(2.0).to_host(), [8, 10]
+    )
+
+    pair = self._generic.NewVecPairF32()
+    self.assertIsInstance(pair, dyngx.Instance)
+    self.assertEqual(dir(pair), ["Add", "First", "Second"])
+    np.testing.assert_array_equal(pair.First.to_host(), [1, 2])
+    np.testing.assert_array_equal(pair.Second.to_host(), [3, 4])
+    np.testing.assert_array_equal(pair.Add([10.0, 20.0]).to_host(), [14, 26])
+    with self.assertRaisesRegex(
+        TypeError, "got 0 arguments but Add want 1 arguments"
+    ):
+      pair.Add()
+
   def testReturnSlices(self):
     self.assertEqual(self._structs.EmptySlice(), [])
 
