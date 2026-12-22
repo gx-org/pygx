@@ -62,6 +62,9 @@ _c_lib.pygx_wrap_py_object.restype = ctypes.c_uint64
 
 class CgxTest(absltest.TestCase):
   BASIC_PACKAGE = "github.com/gx-org/gx/tests/bindings/basic"
+  GENERICS_PACKAGE = (
+      "github.com/gx-org/gx/tests/bindings/generics"
+  )
   PARAMETERS_PACKAGE = (
       "github.com/gx-org/gx/tests/bindings/parameters"
   )
@@ -701,6 +704,100 @@ class CgxTest(absltest.TestCase):
       py_val.slice_elements()
 
     del int_val, py_val
+    gc.collect()
+    self.assertEqual(cgx.handle_count(), before)
+
+  def testGenericStruct_MetadataAndMethods(self):
+    runtime = pygxtesting.new_graph_runtime()
+    device = runtime.get_device(0)
+    package = device.build_package(self.GENERICS_PACKAGE)
+    gc.collect()
+    before = cgx.handle_count()
+
+    new_st_vec = package.find_function("NewStVec")
+    size_3 = cgx.Value.from_int64(device, 3)
+    init_vec = cgx.Value.from_ndarray(device, np.array([1, 2, 3], np.float32))
+    st_vec = new_st_vec.run([size_3, init_vec]).return_values()[0]
+    st_vec_type = st_vec.get_type(package)
+    self.assertEqual(st_vec_type.package_name(), self.GENERICS_PACKAGE)
+    self.assertEqual(st_vec_type.name(), "StVec")
+    self.assertEqual(str(st_vec_type), "generics.StVec[3]")
+    self.assertEqual(st_vec_type.list_fields(), ["Val"])
+    st_vec_methods = [fn.name() for fn in st_vec_type.list_methods()]
+    self.assertEqual(st_vec_methods, ["Scaled", "ScaleByFirst"])
+
+    scaled_fn = st_vec_type.find_method("Scaled")
+    self.assertEqual(scaled_fn.num_params(), 1)
+    self.assertEqual(scaled_fn.param_dtype(0), cgx.Kind.CGX_FLOAT32)
+    two_f32 = cgx.Value.from_float32(device, 2.0)
+    got_scaled = scaled_fn.run_method(st_vec, [two_f32]).return_values()[0]
+    np.testing.assert_array_equal(got_scaled.to_ndarray(), [2, 4, 6])
+
+    scale_by_first = st_vec_type.find_method("ScaleByFirst")
+    self.assertEqual(scale_by_first.num_params(), 2)
+    self.assertEqual(scale_by_first.param_dtype(0), cgx.Kind.CGX_INT)
+    self.assertEqual(scale_by_first.param_dtype(1), cgx.Kind.CGX_FLOAT32)
+    two = cgx.Value.from_int64(device, 2)
+    scale_vec = cgx.Value.from_ndarray(device, np.array([3, 9], np.float32))
+    spec_fn = scale_by_first.spec(two)
+    infer_fn = scale_by_first.infer([scale_vec])
+    got_direct = scale_by_first.run_method(
+        st_vec, [two, scale_vec]
+    ).return_values()[0]
+    got_spec = spec_fn.run_method(st_vec, [scale_vec]).return_values()[0]
+    got_infer = infer_fn.run_method(st_vec, [scale_vec]).return_values()[0]
+    np.testing.assert_array_equal(got_direct.to_ndarray(), [3, 6, 9])
+    np.testing.assert_array_equal(got_spec.to_ndarray(), [3, 6, 9])
+    np.testing.assert_array_equal(got_infer.to_ndarray(), [3, 6, 9])
+
+    pair_val = package.find_function("NewVecPairF32").run([]).return_values()[0]
+    pair_type = pair_val.get_type(package)
+    self.assertEqual(pair_type.package_name(), self.GENERICS_PACKAGE)
+    self.assertEqual(pair_type.name(), "VecPair")
+    self.assertEqual(str(pair_type), "generics.VecPair[float32, 2]")
+    self.assertEqual(pair_type.list_fields(), ["First", "Second"])
+    self.assertEqual([fn.name() for fn in pair_type.list_methods()], ["Add"])
+    add_fn = pair_type.find_method("Add")
+    self.assertEqual(add_fn.num_params(), 1)
+    self.assertEqual(add_fn.param_dtype(0), cgx.Kind.CGX_FLOAT32)
+    x_arg = cgx.value_from_pyobj(device, [10.0, 20.0], add_fn.param_dtype(0))
+    got_pair = add_fn.run_method(pair_val, [x_arg]).return_values()[0]
+    np.testing.assert_array_equal(got_pair.to_ndarray(), [14, 26])
+
+    pkg_st_vec = package.find_interface("StVec")
+    self.assertEqual(pkg_st_vec.package_name(), self.GENERICS_PACKAGE)
+    self.assertEqual(pkg_st_vec.name(), "StVec")
+    self.assertEqual(str(pkg_st_vec), "generics.StVec")
+    self.assertEqual(pkg_st_vec.list_fields(), ["Val"])
+    pkg_scale_by_first = pkg_st_vec.find_method("ScaleByFirst")
+    self.assertEqual(pkg_scale_by_first.num_params(), 2)
+    self.assertEqual(pkg_scale_by_first.param_dtype(0), cgx.Kind.CGX_INT)
+    self.assertEqual(pkg_scale_by_first.param_dtype(1), cgx.Kind.CGX_FLOAT32)
+
+    pkg_pair = package.find_interface("VecPair")
+    self.assertEqual(str(pkg_pair), "generics.VecPair")
+    self.assertEqual([fn.name() for fn in pkg_pair.list_methods()], ["Add"])
+    pkg_pair_add = pkg_pair.find_method("Add")
+    self.assertEqual(pkg_pair_add.num_params(), 1)
+    self.assertEqual(pkg_pair_add.param_dtype(0), cgx.Kind.CGX_INTERFACE)
+
+    for method, recv, run_args, spec_arg, infer_arg in (
+        (pkg_scale_by_first, st_vec, [two, scale_vec], two, scale_vec),
+        (pkg_pair_add, pair_val, [scale_vec], two, scale_vec),
+    ):
+      with self.assertRaisesRegex(RuntimeError, "unspecialised type"):
+        method.spec(spec_arg)
+      with self.assertRaisesRegex(RuntimeError, "unspecialised type"):
+        method.infer([infer_arg])
+      with self.assertRaisesRegex(RuntimeError, "unspecialised type"):
+        method.run_method(recv, run_args)
+
+    del method, recv, run_args, spec_arg, infer_arg, new_st_vec, size_3
+    del init_vec, st_vec, st_vec_type, scaled_fn, two_f32, got_scaled
+    del scale_by_first, two, scale_vec, spec_fn, infer_fn, got_direct
+    del got_spec, got_infer
+    del pair_val, pair_type, add_fn, x_arg, got_pair, pkg_st_vec
+    del pkg_scale_by_first, pkg_pair, pkg_pair_add
     gc.collect()
     self.assertEqual(cgx.handle_count(), before)
 
