@@ -130,6 +130,78 @@ class TfGenericTest(tf.test.TestCase):
     array = identity_rows(x)
     self.assertAllEqual(array, x)
 
+  def test_generic_struct_methods(self):
+    """Tests generic structure instance fields, dir(), and methods."""
+    data_2x3 = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    box = self._generics.NewBox(data_2x3)
+    self.assertIsInstance(box, dyngx.Instance)
+    self.assertEqual(
+        dir(box), ["Add", "Data", "Double", "Scaled", "Shift", "Zero"]
+    )
+    self.assertIsInstance(box.Data, tf.Tensor)
+    self.assertAllClose(box.Data, data_2x3)
+    self.assertAllClose(box.Scaled(2.0), data_2x3 * 2.0)
+    self.assertAllClose(box.Double().Data, data_2x3 * 2.0)
+    self.assertAllEqual(box.Zero().Data, np.zeros((2, 3), dtype=np.float32))
+    self.assertAllClose(box.Shift(1.5).Data, data_2x3 + 1.5)
+
+    other = self._generics.NewBox([2, 3], tf.ones((2, 3), dtype=tf.float32))
+    self.assertAllClose(box.Add(other).Data, data_2x3 + 1.0)
+
+    data_4 = tf.constant([10.0, 20.0, 30.0, 40.0])
+    box_4 = self._generics.NewBox(data_4)
+    self.assertAllClose(box_4.Scaled(0.5), data_4 * 0.5)
+
+    static_vector = self._generics.NewStVec(tf.constant([1.0, 2.0, 3.0]))
+    self.assertEqual(dir(static_vector), ["ScaleByFirst", "Scaled", "Val"])
+    self.assertAllClose(static_vector.Scaled(2.0), [2.0, 4.0, 6.0])
+
+    pair = self._generics.NewVecPairF32()
+    self.assertEqual(dir(pair), ["Add", "First", "Second"])
+    self.assertAllClose(pair.Add([10.0, 20.0]), [14.0, 26.0])
+
+    for bound_method, args in (
+        (box.Scaled, ()),
+        (box.Scaled, ([2, 3], 2.0)),
+        (box.Double, (1.0,)),
+    ):
+      with self.assertRaises(TypeError):
+        bound_method(*args)
+
+  def test_generic_struct_tf_function_and_gradient_tape(self):
+    """Tests generic struct methods in tf.function, XLA, and GradientTape."""
+
+    def add_doubled_box(x):
+      box = self._generics.NewBox(x.shape.as_list(), x)
+      return box.Double().Add(box).Data
+
+    input_signature = [tf.TensorSpec(shape=[None, 3], dtype=tf.float32)]
+    for runner in (
+        tf.function(add_doubled_box, input_signature=input_signature),
+        tf.function(
+            add_doubled_box, input_signature=input_signature, jit_compile=True
+        ),
+    ):
+      for batch in (
+          tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]),
+          tf.constant([[7.0, 8.0, 9.0]]),
+      ):
+        self.assertAllClose(runner(batch), batch * 3.0)
+
+    def compute_gradient(x):
+      with tf.GradientTape() as tape:
+        tape.watch(x)
+        y = self._generics.NewBox(x).Double().Shift(1.0).Scaled(0.5)
+      return tape.gradient(y, x)
+
+    x = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    for runner in (
+        compute_gradient,
+        tf.function(compute_gradient),
+        tf.function(compute_gradient, jit_compile=True),
+    ):
+      self.assertAllClose(runner(x), np.ones((2, 3), dtype=np.float32))
+
 
 if __name__ == "__main__":
   absltest.main()
