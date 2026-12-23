@@ -203,18 +203,26 @@ def _prepare_call(device: cgx.Device, func: cgx.Function, args):
   """Returns the function to run with args and the GX values of args.
 
   If args only contains the values of the parameters of the function, the values
-  of the generic parameters not set yet are inferred from args.
+  of the generic parameters not set yet are inferred from args. Explicit
+  non-pyobject generic arguments specialise func via func.spec so repeated
+  calls with distinct generic arguments do not reuse a cached compiled runner.
   """
   num_params = func.num_params()
   num_gen_params = num_params - len(func.signature().parameters())
-  if num_gen_params == 0 or len(args) != num_params - num_gen_params:
+  if num_gen_params == 0:
     return func, _process_args(device, func, args)
-  # The generic parameters not set yet are the first parameters of func.
-  gx_args = [
-      cgx.value_from_pyobj(device, arg, func.param_dtype(num_gen_params + i))
-      for i, arg in enumerate(args)
-  ]
-  return func.infer(gx_args), gx_args
+  if len(args) == num_params - num_gen_params:
+    # The generic parameters not set yet are the first parameters of func.
+    gx_args = [
+        cgx.value_from_pyobj(device, arg, func.param_dtype(num_gen_params + i))
+        for i, arg in enumerate(args)
+    ]
+    return func.infer(gx_args), gx_args
+  gx_args = _process_args(device, func, args)
+  gen_args = gx_args[:num_gen_params]
+  if any(arg.is_pyobject() for arg in gen_args):
+    return func, gx_args
+  return func.spec(*gen_args), gx_args[num_gen_params:]
 
 
 class Function:
@@ -320,14 +328,55 @@ class _BoundMethod:
     self.__receiver = receiver
     self.__method = method
 
+  @property
+  def receiver(self) -> Instance:
+    return self.__receiver
+
+  @property
+  def method(self) -> Method:
+    return self.__method
+
+  def build(self) -> tuple[cgx.Package, cgx.Function]:
+    return self.__method.build_for(self.__receiver)
+
   def __call__(self, *args):
     if super_hot:
       clear_all_cache()
-    pkg, func = self.__method.build_for(self.__receiver)
+    pkg, func = self.build()
     device = self.__method.device
-    largs = _process_args(device, func, args)
-    ret_values = func.run_method(self.__receiver.value, largs).return_values()
+    func, gx_args = _prepare_call(device, func, args)
+    ret_values = func.run_method(
+        self.__receiver.value, gx_args
+    ).return_values()
     return _process_return_values(device, pkg, ret_values)
+
+  def spec(self, *args) -> _BoundMethod:
+    """Returns the bound method with its next generic parameters set."""
+    if not args:
+      return self
+    bound = _SpecBoundMethod(self, args)
+    bound.build()
+    return bound
+
+
+class _SpecBoundMethod(_BoundMethod):
+  """GX bound method with the values of its next generic parameters set."""
+
+  def __init__(self, bound: _BoundMethod, gen_args):
+    super().__init__(bound.receiver, bound.method)
+    self.__bound = bound
+    self.__gen_args = gen_args
+
+  def _no_cache_build(self) -> tuple[cgx.Package, cgx.Function]:
+    pkg, func = self.__bound.build()
+    gen_values = [
+        cgx.value_from_pyobj(self.method.device, arg, func.param_dtype(i))
+        for i, arg in enumerate(self.__gen_args)
+    ]
+    return pkg, func.spec(*gen_values)
+
+  def build(self) -> tuple[cgx.Package, cgx.Function]:
+    return self.method.interface.cache.get(self._no_cache_build)
 
 
 class Type:
