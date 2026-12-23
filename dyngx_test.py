@@ -1,8 +1,11 @@
 """Test GX dynamic bindings."""
 
+import gc
+
 import numpy as np
 
 from absl.testing import absltest
+from pygx import cgx
 from pygx import dyngx
 from pygx.testing import pygxtesting
 
@@ -179,7 +182,8 @@ class PygxTest(absltest.TestCase):
     box = self._generic.NewBox([2, 3], data_2x3)
     self.assertIsInstance(box, dyngx.Instance)
     self.assertEqual(
-        dir(box), ["Add", "Data", "Double", "Scaled", "Shift", "Zero"]
+        dir(box),
+        ["Add", "Data", "Double", "Eval", "Fill", "Scaled", "Shift", "Zero"],
     )
     np.testing.assert_array_equal(box.Data.to_host(), data_2x3)
     np.testing.assert_array_equal(box.Scaled(2.0).to_host(), data_2x3 * 2.0)
@@ -235,6 +239,118 @@ class PygxTest(absltest.TestCase):
         TypeError, "got 0 arguments but Add want 1 arguments"
     ):
       pair.Add()
+
+  def testGenericStruct_GenericMethods(self):
+    box_2x3 = self._generic.NewBox(
+        np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    )
+    box_4 = self._generic.NewBox(np.array([1, 2, 3, 4], dtype=np.float32))
+    static_vector = self._generic.NewStVec(
+        np.array([1, 2, 3], dtype=np.float32)
+    )
+
+    np.testing.assert_array_equal(
+        box_2x3.Fill(2, 3.0).to_host(),
+        np.full((2, 2, 3), 3.0, dtype=np.float32),
+    )
+    np.testing.assert_array_equal(
+        box_2x3.Fill(4, -1.0).to_host(),
+        np.full((4, 2, 3), -1.0, dtype=np.float32),
+    )
+    np.testing.assert_array_equal(
+        box_4.Fill(3, 2.5).to_host(),
+        np.full((3, 4), 2.5, dtype=np.float32),
+    )
+
+    scale_vector = np.array([3.0, 9.0], dtype=np.float32)
+    np.testing.assert_array_equal(
+        static_vector.ScaleByFirst(2, scale_vector).to_host(), [3.0, 6.0, 9.0]
+    )
+    np.testing.assert_array_equal(
+        static_vector.ScaleByFirst(scale_vector).to_host(), [3.0, 6.0, 9.0]
+    )
+
+    vector_observations = np.array([10.0, 20.0], dtype=np.float32)
+    matrix_observations = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
+    indices_2x3 = np.array([[5, 6, 7], [8, 9, 10]], dtype=np.int32)
+    indices_1x2 = np.array([[3, 4]], dtype=np.int32)
+    np.testing.assert_array_equal(
+        box_2x3.Eval([2], 2, 3, vector_observations, indices_2x3).to_host(),
+        vector_observations * 2.0 + 5.0,
+    )
+    np.testing.assert_array_equal(
+        box_2x3.Eval([2, 2], 1, 2, matrix_observations, indices_1x2).to_host(),
+        matrix_observations * 2.0 + 3.0,
+    )
+    np.testing.assert_array_equal(
+        box_2x3.Eval(matrix_observations, indices_2x3).to_host(),
+        matrix_observations * 2.0 + 5.0,
+    )
+    np.testing.assert_array_equal(
+        box_4.Eval(vector_observations, indices_1x2).to_host(),
+        vector_observations * 1.0 + 3.0,
+    )
+
+    bound_fill = box_2x3.Fill
+    self.assertIs(bound_fill.spec(), bound_fill)
+    fill_two = box_2x3.Fill.spec(2)
+    np.testing.assert_array_equal(
+        fill_two(3.0).to_host(), np.full((2, 2, 3), 3.0, dtype=np.float32)
+    )
+    np.testing.assert_array_equal(
+        fill_two(-2.0).to_host(), np.full((2, 2, 3), -2.0, dtype=np.float32)
+    )
+
+    eval_with_shape = box_2x3.Eval.spec([2, 2])
+    np.testing.assert_array_equal(
+        eval_with_shape(2, 3, matrix_observations, indices_2x3).to_host(),
+        matrix_observations * 2.0 + 5.0,
+    )
+    np.testing.assert_array_equal(
+        eval_with_shape.spec(2)(matrix_observations, indices_2x3).to_host(),
+        matrix_observations * 2.0 + 5.0,
+    )
+    np.testing.assert_array_equal(
+        box_2x3.Eval.spec([2, 2], 2, 3)(
+            matrix_observations, indices_2x3
+        ).to_host(),
+        matrix_observations * 2.0 + 5.0,
+    )
+
+    with self.assertRaisesRegex(RuntimeError, "cannot infer"):
+      box_2x3.Fill(3.0)
+    with self.assertRaisesRegex(
+        RuntimeError, "all their values have already been set"
+    ):
+      box_2x3.Fill.spec(2, 3)
+    with self.assertRaisesRegex(
+        RuntimeError, "all their values have already been set"
+    ):
+      box_2x3.Scaled.spec(2)
+    for bound_method, args in (
+        (box_2x3.Fill, ()),
+        (box_2x3.Fill, (2, 1.0, 2.0)),
+        (box_2x3.Eval, ([2], vector_observations, indices_1x2)),
+    ):
+      with self.assertRaises(TypeError):
+        bound_method(*args)
+
+  def testGenericStruct_GenericMethodHandleCount(self):
+    dyngx.clear_all_cache()
+    gc.collect()
+    before = cgx.handle_count()
+
+    box = self._generic.NewBox(
+        np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32)
+    )
+    box.Fill(2, 1.0).to_host()
+    box.Fill(3, 2.0).to_host()
+    box.Fill.spec(2)(4.0).to_host()
+
+    del box
+    dyngx.clear_all_cache()
+    gc.collect()
+    self.assertEqual(cgx.handle_count(), before)
 
   def testReturnSlices(self):
     self.assertEqual(self._structs.EmptySlice(), [])

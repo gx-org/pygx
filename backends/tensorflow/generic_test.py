@@ -136,7 +136,8 @@ class TfGenericTest(tf.test.TestCase):
     box = self._generics.NewBox(data_2x3)
     self.assertIsInstance(box, dyngx.Instance)
     self.assertEqual(
-        dir(box), ["Add", "Data", "Double", "Scaled", "Shift", "Zero"]
+        dir(box),
+        ["Add", "Data", "Double", "Eval", "Fill", "Scaled", "Shift", "Zero"],
     )
     self.assertIsInstance(box.Data, tf.Tensor)
     self.assertAllClose(box.Data, data_2x3)
@@ -201,6 +202,172 @@ class TfGenericTest(tf.test.TestCase):
         tf.function(compute_gradient, jit_compile=True),
     ):
       self.assertAllClose(runner(x), np.ones((2, 3), dtype=np.float32))
+
+  def test_generic_struct_generic_methods(self):
+    """Tests generic struct methods with ints, lists, inference, and spec."""
+    box_2x3 = self._generics.NewBox(
+        tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    )
+    box_4 = self._generics.NewBox(tf.constant([1.0, 2.0, 3.0, 4.0]))
+    static_vector = self._generics.NewStVec(tf.constant([1.0, 2.0, 3.0]))
+
+    self.assertAllEqual(
+        box_2x3.Fill(2, 3.0), np.full((2, 2, 3), 3.0, np.float32)
+    )
+    self.assertAllEqual(
+        box_2x3.Fill(4, -1.0), np.full((4, 2, 3), -1.0, np.float32)
+    )
+    self.assertAllEqual(
+        box_4.Fill(3, 2.5), np.full((3, 4), 2.5, dtype=np.float32)
+    )
+
+    scale_vector = tf.constant([3.0, 9.0])
+    self.assertAllClose(
+        static_vector.ScaleByFirst(2, scale_vector), [3.0, 6.0, 9.0]
+    )
+    self.assertAllClose(
+        static_vector.ScaleByFirst(scale_vector), [3.0, 6.0, 9.0]
+    )
+
+    vector_observations = tf.constant([10.0, 20.0])
+    matrix_observations = tf.constant([[1.0, 2.0], [3.0, 4.0]])
+    indices_2x3 = tf.constant([[5, 6, 7], [8, 9, 10]], dtype=tf.int32)
+    indices_1x2 = tf.constant([[3, 4]], dtype=tf.int32)
+    self.assertAllClose(
+        box_2x3.Eval(
+            vector_observations.shape.as_list(),
+            2,
+            3,
+            vector_observations,
+            indices_2x3,
+        ),
+        vector_observations * 2.0 + 5.0,
+    )
+    self.assertAllClose(
+        box_2x3.Eval(
+            matrix_observations.shape.as_list(),
+            1,
+            2,
+            matrix_observations,
+            indices_1x2,
+        ),
+        matrix_observations * 2.0 + 3.0,
+    )
+    self.assertAllClose(
+        box_2x3.Eval(matrix_observations, indices_2x3),
+        matrix_observations * 2.0 + 5.0,
+    )
+    self.assertAllClose(
+        box_4.Eval(vector_observations, indices_1x2),
+        vector_observations * 1.0 + 3.0,
+    )
+
+    fill_two = box_2x3.Fill.spec(2)
+    self.assertAllEqual(fill_two(3.0), np.full((2, 2, 3), 3.0, np.float32))
+    self.assertAllEqual(fill_two(-2.0), np.full((2, 2, 3), -2.0, np.float32))
+    eval_with_shape = box_2x3.Eval.spec([2, 2])
+    self.assertAllClose(
+        eval_with_shape(2, 3, matrix_observations, indices_2x3),
+        matrix_observations * 2.0 + 5.0,
+    )
+    self.assertAllClose(
+        eval_with_shape.spec(2)(matrix_observations, indices_2x3),
+        matrix_observations * 2.0 + 5.0,
+    )
+    self.assertAllClose(
+        box_2x3.Eval.spec([None, 2])(matrix_observations, indices_2x3),
+        matrix_observations * 2.0 + 5.0,
+    )
+
+    for bound_method, args in (
+        (box_2x3.Fill, ()),
+        (box_2x3.Eval, ([2], vector_observations, indices_1x2)),
+    ):
+      with self.assertRaises(TypeError):
+        bound_method(*args)
+
+  def test_generic_struct_tf_shape_and_gradients(self):
+    """Tests dynamic dims, tf.shape, XLA, and GradientTape on generic methods."""
+
+    @tf.function(
+        input_signature=[
+            tf.TensorSpec([None, 3], tf.float32),
+            tf.TensorSpec([None, 2], tf.float32),
+            tf.TensorSpec([2, 2], tf.int32),
+        ]
+    )
+    def run_dynamic_lists(data, observations, indices):
+      box = self._generics.NewBox(data.shape.as_list(), data)
+      return box.Eval(observations.shape.as_list(), 2, 2, observations, indices)
+
+    data = tf.constant([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    observations_2x2 = tf.constant([[1.0, 2.0], [3.0, 4.0]])
+    observations_3x2 = tf.constant([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    indices_2x2 = tf.constant([[7, 8], [9, 10]], dtype=tf.int32)
+    for observations in (observations_2x2, observations_3x2):
+      self.assertAllClose(
+          run_dynamic_lists(data, observations, indices_2x2),
+          observations * 2.0 + 7.0,
+      )
+
+    def eval_with_tf_shape(box_data, observations, indices):
+      box = self._generics.NewBox(box_data.shape.as_list(), box_data)
+      return box.Eval(tf.shape(observations), 2, 3, observations, indices)
+
+    indices_2x3 = tf.constant([[5, 6, 7], [8, 9, 10]], dtype=tf.int32)
+    input_signature = [
+        tf.TensorSpec([2, 3], tf.float32),
+        tf.TensorSpec([None, 2], tf.float32),
+        tf.TensorSpec([2, 3], tf.int32),
+    ]
+    for runner in (
+        eval_with_tf_shape,
+        tf.function(eval_with_tf_shape),
+        tf.function(eval_with_tf_shape, jit_compile=True),
+        tf.function(eval_with_tf_shape, input_signature=input_signature),
+        tf.function(
+            eval_with_tf_shape,
+            input_signature=input_signature,
+            jit_compile=True,
+        ),
+    ):
+      self.assertAllClose(
+          runner(data, observations_2x2, indices_2x3),
+          observations_2x2 * 2.0 + 5.0,
+      )
+      if hasattr(runner, "input_signature"):
+        self.assertAllClose(
+            runner(data, observations_3x2, indices_2x3),
+            observations_3x2 * 2.0 + 5.0,
+        )
+
+    def compute_method_gradients(
+        box_data, vector_values, scale_vector, observations, indices
+    ):
+      with tf.GradientTape() as tape:
+        tape.watch([vector_values, scale_vector, observations])
+        box = self._generics.NewBox(box_data.shape.as_list(), box_data)
+        static_vector = self._generics.NewStVec(vector_values)
+        scaled = static_vector.ScaleByFirst(scale_vector)
+        evaluated = box.Eval(
+            tf.shape(observations), 2, 2, observations, indices
+        )
+        loss = tf.reduce_sum(scaled) + tf.reduce_sum(evaluated)
+      return tape.gradient(loss, [vector_values, scale_vector, observations])
+
+    vector_values = tf.constant([1.0, 2.0, 3.0])
+    scale_vector = tf.constant([3.0, 5.0])
+    for runner in (
+        compute_method_gradients,
+        tf.function(compute_method_gradients),
+        tf.function(compute_method_gradients, jit_compile=True),
+    ):
+      d_values, d_scale, d_observations = runner(
+          data, vector_values, scale_vector, observations_2x2, indices_2x2
+      )
+      self.assertAllClose(d_values, [3.0, 3.0, 3.0])
+      self.assertAllClose(d_scale, [6.0, 0.0])
+      self.assertAllClose(d_observations, np.full((2, 2), 2.0, np.float32))
 
 
 if __name__ == "__main__":
